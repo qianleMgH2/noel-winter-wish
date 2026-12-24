@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
-  waitForTree, assertClean, check,
+  waitForTree, approveCameraConsent, waitForCameraConsentSettled, assertClean, check,
 } from './helpers.mjs';
 
 const OUT = resolve(SHOTS, 'responsive');
@@ -136,6 +136,33 @@ try {
 
       // Open the hand panel and let it reach the real no-camera fallback.
       await page.locator('#handBtn').click();
+      await page.locator('#cameraConsent').waitFor({ state: 'visible' });
+      await waitForCameraConsentSettled(page);
+      const consent = await page.evaluate(() => {
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+        const stage = rect('#stage');
+        const card = rect('.consent-card');
+        const allow = rect('#cameraConsentAllow');
+        const cancel = rect('#cameraConsentCancel');
+        const dialog = document.querySelector('#cameraConsent');
+        return {
+          stage, card, allow, cancel,
+          inside: card.left >= stage.left - 1 && card.right <= stage.right + 1 && card.top >= stage.top - 1 && card.bottom <= stage.bottom + 1,
+          overflow: dialog.scrollWidth > dialog.clientWidth + 1 || dialog.scrollHeight > dialog.clientHeight + 1
+            || document.querySelector('.consent-card').scrollWidth > document.querySelector('.consent-card').clientWidth + 1,
+          copy: `${document.querySelector('#cameraConsentTitle').textContent.trim()} ${document.querySelector('#cameraConsentText').textContent.trim()}`,
+        };
+      });
+      check(consent.inside && !consent.overflow, 'The camera-use consent fits fully inside the stage on this screen');
+      check(
+        consent.allow.width >= 44 && consent.allow.height >= 32 && consent.cancel.width >= 44 && consent.cancel.height >= 32,
+        'Both camera consent choices stay comfortable touch targets',
+      );
+      if (!consent.inside || consent.overflow || consent.allow.height < 32 || consent.cancel.height < 32) {
+        console.error(`    consent geometry ${viewport.name}: ${JSON.stringify({ card: consent.card, allow: consent.allow, cancel: consent.cancel, overflow: consent.overflow })}`);
+      }
+      await page.screenshot({ path: resolve(OUT, `${viewport.name}-consent.png`) });
+      await approveCameraConsent(page);
       await page.waitForFunction(() => {
         const app = window.__NOEL__.snapshot;
         return app.cameraOpen && !document.querySelector('#camError').hidden;

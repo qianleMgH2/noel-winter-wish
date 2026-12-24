@@ -12,5 +12,4 @@ export const wishConfig = {
   coverFootnote: '建议开启声音 · 约 20 秒的惊喜，请慢慢看',
   greeting: 'Merry Christmas',
   greetingSub: '愿你平安喜乐，岁岁有雪，年年安康',
-  greetingSignature: '—— 永远爱你的我',
 };

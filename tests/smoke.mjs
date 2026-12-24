@@ -152,6 +152,8 @@ try {
       ariaLabel: document.querySelector('#greetingText').getAttribute('aria-label'),
       gradient: text.backgroundImage,
       subtitle: document.querySelector('#greetingSub').textContent.trim(),
+      signatureNodes: document.querySelectorAll('#greetingSignature, .greeting-signature').length,
+      greetingCopy: document.querySelector('#greetingWrap').textContent.replace(/\s+/g, ' ').trim(),
       viewport: [innerWidth, innerHeight],
     };
   });
@@ -162,7 +164,11 @@ try {
   check(final.ariaLabel === 'Merry Christmas' && final.gradient.includes('linear-gradient'), 'A large golden-gradient “Merry Christmas” greets them at the base');
   check(final.title.left >= final.stage.left && final.title.right <= final.stage.right - 3, 'The greeting fits cleanly on the portrait stage');
   check(final.subtitle === '愿你平安喜乐，岁岁有雪，年年安康', 'The warm wish to “you” ends with 年年安康 below the greeting');
-  check(final.title.height < 100, 'The greeting sits as a single golden signature line before camera opens');
+  check(
+    final.signatureNodes === 0 && !final.greetingCopy.includes('永远爱你的我'),
+    'The greeting carries no sign-off — only the wish beneath Merry Christmas remains',
+  );
+  check(final.title.height < 100, 'The greeting sits as a single golden display line before camera opens');
   await page.screenshot({ path: resolve(SHOTS, '12-crystal-tree.png') });
 
   console.log('\n[5] Accessibility, memory, network');

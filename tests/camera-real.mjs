@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
-  waitForTree, assertClean, check,
+  waitForTree, approveCameraConsent, waitForCameraConsentSettled, assertClean, check,
 } from './helpers.mjs';
 
 /*
@@ -44,7 +44,37 @@ try {
       await openDebug(page, server.url);
       await page.click('#startBtn');
       await waitForTree(page);
+      await page.evaluate(() => {
+        window.__cameraCalls = 0;
+        const media = navigator.mediaDevices;
+        const original = media.getUserMedia.bind(media);
+        media.getUserMedia = (...args) => {
+          window.__cameraCalls += 1;
+          return original(...args);
+        };
+      });
       await page.click('#handBtn');
+      await page.locator('#cameraConsent').waitFor({ state: 'visible', timeout: 4000 });
+      await waitForCameraConsentSettled(page);
+      const beforeConsent = await page.evaluate(() => ({
+        snapshot: window.__NOEL__.snapshot,
+        calls: window.__cameraCalls,
+        title: document.querySelector('#cameraConsentTitle').textContent.trim(),
+        text: document.querySelector('#cameraConsentText').textContent.trim(),
+        allowText: document.querySelector('#cameraConsentAllow').textContent.trim(),
+      }));
+      check(
+        beforeConsent.snapshot.cameraConsentOpen && !beforeConsent.snapshot.cameraOpen && beforeConsent.calls === 0,
+        'The page asks for camera-use consent before opening any camera track',
+      );
+      check(
+        beforeConsent.title === '申请使用你的摄像头'
+          && /不录制、不保存、不上传/.test(beforeConsent.text)
+          && beforeConsent.allowText === '允许并开启摄像头',
+        'The consent dialog clearly explains local-only processing and labels the allow action',
+      );
+      await approveCameraConsent(page);
+      await page.waitForFunction(() => window.__cameraCalls > 0, null, { timeout: 6000 });
       await page.waitForFunction(
         (wanted) => window.__NOEL__.snapshot.cameraOpen && window.__NOEL__.snapshot.gestureType === wanted,
         scenario.gesture,

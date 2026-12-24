@@ -12,6 +12,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   ROOT, SHOTS, launchBrowser, watchPage, waitForTree, snap, assertClean, check,
+  approveCameraConsent, waitForCameraConsentSettled,
 } from './helpers.mjs';
 
 const LIVE = (process.env.LIVE_URL || 'https://qianlemgh2.github.io/noel-winter-wish').replace(/\/$/, '');
@@ -62,6 +63,10 @@ try {
     cover.metaDescription.startsWith('亲爱的你') && !/爸爸妈妈|你们/.test(cover.bodyCopy),
     'The deployed metadata and page copy contain no leftover “爸爸妈妈” wording',
   );
+  check(
+    !cover.bodyCopy.includes('永远爱你的我') && !cover.bodyCopy.includes('落款'),
+    'The deployed page copy contains no sign-off or mention of a signature',
+  );
 
   await page.click('#startBtn');
   await waitForTree(page, 32000);
@@ -73,11 +78,14 @@ try {
   }, null, { timeout: 12000 });
   const wishCopy = await page.evaluate(() => ({
     subtitle: document.querySelector('#greetingSub').textContent.trim(),
-    signature: document.querySelector('#greetingSignature').textContent.trim(),
+    signatureNodes: document.querySelectorAll('#greetingSignature, .greeting-signature').length,
+    greetingCopy: document.querySelector('#greetingWrap').textContent.replace(/\s+/g, ' ').trim(),
   }));
   check(
-    wishCopy.subtitle === '愿你平安喜乐，岁岁有雪，年年安康' && wishCopy.signature === '—— 永远爱你的我',
-    'The live greeting ends with 年年安康 and the signature speaks to “你”',
+    wishCopy.subtitle === '愿你平安喜乐，岁岁有雪，年年安康'
+      && wishCopy.signatureNodes === 0
+      && !wishCopy.greetingCopy.includes('永远爱你的我'),
+    'The live greeting ends with 年年安康 and has no sign-off beneath it',
   );
 
   await page.evaluate(() => {
@@ -106,7 +114,43 @@ try {
   check(bells.snapshot.bellCount === 3 && bells.snapshot.totalDings === 3 && bells.stars > 0, 'The live bell counter and flying-star feedback work');
   await page.screenshot({ path: resolve(SHOTS, '18-live-pages-tree.png') });
 
+  await page.evaluate(() => {
+    window.__liveCameraCalls = 0;
+    const media = navigator.mediaDevices;
+    const original = media.getUserMedia.bind(media);
+    media.getUserMedia = (...args) => {
+      window.__liveCameraCalls += 1;
+      return original(...args);
+    };
+  });
   await page.click('#handBtn');
+  await page.locator('#cameraConsent').waitFor({ state: 'visible', timeout: 5000 });
+  await waitForCameraConsentSettled(page);
+  const consent = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    calls: window.__liveCameraCalls,
+    title: document.querySelector('#cameraConsentTitle').textContent.trim(),
+    text: document.querySelector('#cameraConsentText').textContent.trim(),
+    allow: document.querySelector('#cameraConsentAllow').textContent.trim(),
+    cancel: document.querySelector('#cameraConsentCancel').textContent.trim(),
+    signatureNodes: document.querySelectorAll('#greetingSignature, .greeting-signature').length,
+  }));
+  check(
+    consent.snapshot.cameraConsentOpen && !consent.snapshot.cameraOpen && consent.calls === 0,
+    'On the live site, 手势 shows the camera-use request before any getUserMedia call',
+  );
+  check(
+    consent.title === '申请使用你的摄像头'
+      && /本机实时处理/.test(consent.text)
+      && /不录制、不保存、不上传/.test(consent.text)
+      && consent.allow === '允许并开启摄像头'
+      && consent.cancel === '先不用摄像头'
+      && consent.signatureNodes === 0,
+    'The live camera consent is explicit, complete, and shown without any sign-off',
+  );
+  await page.screenshot({ path: resolve(SHOTS, '18-live-pages-consent.png') });
+  await approveCameraConsent(page);
+  await page.waitForFunction(() => window.__liveCameraCalls > 0, null, { timeout: 8000 });
   await page.waitForFunction(
     () => window.__NOEL__.snapshot.cameraOpen && window.__NOEL__.snapshot.gestureType === 'open',
     null,

@@ -625,32 +625,6 @@ body.sound-muted .sound-off {
   transform: none;
 }
 
-.greeting-signature {
-  margin-top: 2px;
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 500;
-  font-size: calc(var(--stage-w) * 0.029 + 0.5px);
-  line-height: 1.45;
-  letter-spacing: 0.07em;
-  color: rgba(202, 224, 247, 0.55);
-  text-shadow: 0 1px 11px rgba(0, 4, 15, 0.8);
-  opacity: 0;
-  transform: translateY(5px);
-  transition:
-    opacity 1.2s 1.05s ease,
-    transform 1.2s 1.05s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.greeting-signature.shown {
-  opacity: 1;
-  transform: none;
-}
-
-#stage.camera-open .greeting-signature {
-  display: none;
-}
-
 #stage.camera-open .greeting-text {
   flex-direction: column;
   align-items: center;
@@ -673,8 +647,7 @@ body.sound-muted .sound-off {
   letter-spacing: 0.045em;
 }
 
-.greeting-wrap.dimmed .greeting-sub,
-.greeting-wrap.dimmed .greeting-signature {
+.greeting-wrap.dimmed .greeting-sub {
   opacity: 0.42;
 }
 
@@ -1322,6 +1295,187 @@ body.sound-muted .sound-off {
   border-color: #d9aa64;
   background: linear-gradient(135deg, #f6d18d, #c18a42);
   color: #1d1307;
+}
+
+/* ─────────────────────  camera-use consent dialog  ──────────────────────── */
+
+.camera-consent {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(1, 6, 16, 0.78);
+  backdrop-filter: blur(12px) saturate(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(1.08);
+}
+
+.consent-card {
+  position: relative;
+  width: min(100%, 340px);
+  padding: 24px 22px 18px;
+  overflow: hidden;
+  border: 1px solid rgba(175, 211, 247, 0.26);
+  border-radius: 24px;
+  background:
+    radial-gradient(380px 180px at 50% -12%, rgba(72, 137, 194, 0.32), transparent 68%),
+    linear-gradient(158deg, rgba(15, 35, 62, 0.98), rgba(4, 13, 29, 0.99));
+  box-shadow:
+    0 28px 85px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 48px rgba(70, 154, 224, 0.1);
+  text-align: center;
+  animation: consentCardIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.consent-card::before {
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 222, 153, 0.72), transparent);
+  content: "";
+}
+
+.consent-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 214, 139, 0.38);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 32%, rgba(255, 221, 157, 0.19), rgba(29, 67, 104, 0.34) 68%);
+  color: #ffe1a5;
+  box-shadow: 0 0 26px rgba(255, 202, 111, 0.15), inset 0 0 20px rgba(107, 190, 255, 0.08);
+}
+
+.consent-icon svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.consent-icon i {
+  position: absolute;
+  inset: -6px;
+  border: 1px solid rgba(139, 204, 255, 0.14);
+  border-top-color: rgba(139, 204, 255, 0.6);
+  border-radius: 50%;
+  transform: rotate(-28deg);
+}
+
+.consent-eyebrow {
+  margin: 12px 0 6px;
+  color: #e8bd7b;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.18em;
+}
+
+.consent-title {
+  margin: 0;
+  color: #fff0d1;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: clamp(21px, calc(var(--stage-w) * 0.06), 29px);
+  line-height: 1.35;
+  letter-spacing: 0.035em;
+  text-shadow: 0 2px 20px rgba(255, 200, 111, 0.16);
+}
+
+.consent-text {
+  margin: 11px 0 0;
+  color: rgba(220, 235, 250, 0.82);
+  font-family: var(--sans);
+  font-size: clamp(12px, calc(var(--stage-w) * 0.035), 14.5px);
+  font-weight: 400;
+  line-height: 1.78;
+  letter-spacing: 0.015em;
+  text-align: left;
+}
+
+.consent-text strong {
+  color: #ffe1a9;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.consent-points {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 17px;
+}
+
+.consent-points span {
+  padding: 5px 9px;
+  border: 1px solid rgba(153, 204, 247, 0.19);
+  border-radius: 999px;
+  background: rgba(116, 172, 227, 0.07);
+  color: rgba(202, 226, 249, 0.78);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.consent-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.consent-allow {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 16px;
+  font-size: clamp(13.5px, calc(var(--stage-w) * 0.038), 15px);
+  line-height: 1.25;
+  letter-spacing: 0.045em;
+}
+
+.consent-allow:disabled {
+  cursor: wait;
+  filter: saturate(0.65) brightness(0.86);
+  opacity: 0.8;
+}
+
+.consent-actions .text-btn {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 0;
+  font-size: clamp(12px, calc(var(--stage-w) * 0.032), 13px);
+}
+
+.consent-footnote {
+  margin: 8px 0 0;
+  color: rgba(184, 211, 238, 0.52);
+  font-family: var(--sans);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+@keyframes consentCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ─────────────────────────────  shared buttons  ────────────────────────── */
@@ -2107,6 +2261,65 @@ body.sound-muted .sound-off {
   }
 }
 
+@media (max-height: 680px), (max-width: 350px) {
+  .camera-consent {
+    padding: 12px;
+  }
+
+  .consent-card {
+    padding: 17px 16px 13px;
+    border-radius: 20px;
+  }
+
+  .consent-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .consent-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .consent-eyebrow {
+    margin-top: 9px;
+    font-size: 9px;
+  }
+
+  .consent-text {
+    margin-top: 8px;
+    line-height: 1.65;
+  }
+
+  .consent-points {
+    gap: 4px;
+    margin: 10px 0 12px;
+  }
+
+  .consent-points span {
+    padding: 4px 7px;
+    font-size: 9px;
+  }
+
+  .consent-actions {
+    gap: 2px;
+  }
+
+  .consent-allow {
+    min-height: 40px;
+    padding: 7px 12px;
+  }
+
+  .consent-actions .text-btn {
+    min-height: 32px;
+  }
+
+  .consent-footnote {
+    margin-top: 5px;
+    font-size: 9px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aurora,
   .brand-orb,
@@ -2114,7 +2327,8 @@ body.sound-muted .sound-off {
   .cover::before,
   .start-btn,
   .start-btn::before,
-  .cam-scan {
+  .cam-scan,
+  .consent-card {
     animation: none !important;
   }
 

@@ -114,6 +114,20 @@ export async function snap(page) {
   return page.evaluate(() => window.__NOEL__.snapshot);
 }
 
+export async function approveCameraConsent(page) {
+  await page.locator('#cameraConsent').waitFor({ state: 'visible', timeout: 4000 });
+  await waitForCameraConsentSettled(page);
+  await page.locator('#cameraConsentAllow').click();
+}
+
+export async function waitForCameraConsentSettled(page) {
+  await page.evaluate(async () => {
+    const card = document.querySelector('.consent-card');
+    const running = card.getAnimations().map((animation) => animation.finished.catch(() => {}));
+    await Promise.all(running);
+  });
+}
+
 export async function waitIntroTime(page, seconds, timeout = 24000) {
   await page.waitForFunction(
     (threshold) => window.__NOEL__?.snapshot.mode === 'intro' && window.__NOEL__.snapshot.introT >= threshold,

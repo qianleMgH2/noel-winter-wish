@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { JINGLE_BELLS } from '../src/melody.js';
 import {
   ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
-  waitForTree, assertClean, check,
+  waitForTree, approveCameraConsent, waitForCameraConsentSettled, assertClean, check,
 } from './helpers.mjs';
 
 const server = await startServer();
@@ -110,11 +110,67 @@ try {
   await page.screenshot({ path: resolve(SHOTS, '14-rotated-view.png') });
 
   console.log('\n[3] Camera unavailable → clear fallback → offline hand-gesture demo');
+  await page.evaluate(() => {
+    window.__cameraCalls = 0;
+    const media = navigator.mediaDevices;
+    const original = media.getUserMedia.bind(media);
+    media.getUserMedia = (...args) => {
+      window.__cameraCalls += 1;
+      return original(...args);
+    };
+  });
   await page.click('#handBtn');
+  await page.locator('#cameraConsent').waitFor({ state: 'visible' });
+  await waitForCameraConsentSettled(page);
+  const consent = await page.evaluate(() => {
+    const dialog = document.querySelector('#cameraConsent');
+    const stage = document.querySelector('#stage').getBoundingClientRect();
+    const rect = dialog.querySelector('.consent-card').getBoundingClientRect();
+    return {
+      snapshot: window.__NOEL__.snapshot,
+      calls: window.__cameraCalls,
+      focused: document.activeElement?.id,
+      title: document.querySelector('#cameraConsentTitle').textContent.trim(),
+      text: document.querySelector('#cameraConsentText').textContent.trim(),
+      allowText: document.querySelector('#cameraConsentAllow').textContent.trim(),
+      cancelText: document.querySelector('#cameraConsentCancel').textContent.trim(),
+      rect: rect.toJSON(),
+      stage: stage.toJSON(),
+      role: dialog.getAttribute('role'),
+      modal: dialog.getAttribute('aria-modal'),
+    };
+  });
+  check(consent.snapshot.cameraConsentOpen && !consent.snapshot.cameraOpen && consent.calls === 0, 'Clicking 手势 asks first — no camera is opened or permission requested yet');
+  check(consent.role === 'dialog' && consent.modal === 'true' && consent.focused === 'cameraConsentAllow', 'Camera consent is an accessible dialog and moves focus to the allow button');
+  check(
+    consent.title === '申请使用你的摄像头'
+      && /本机实时处理/.test(consent.text)
+      && /不录制、不保存、不上传/.test(consent.text)
+      && consent.allowText === '允许并开启摄像头'
+      && consent.cancelText === '先不用摄像头',
+    'Camera consent states the purpose, local-only privacy promise and both choices plainly',
+  );
+  check(
+    consent.rect.left >= consent.stage.left - 1 && consent.rect.right <= consent.stage.right + 1
+      && consent.rect.top >= consent.stage.top - 1 && consent.rect.bottom <= consent.stage.bottom + 1,
+    'The camera consent card fits inside the portrait stage',
+  );
+  await page.screenshot({ path: resolve(SHOTS, '15a-camera-consent.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__NOEL__.snapshot.cameraConsentOpen);
+  const declined = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    calls: window.__cameraCalls,
+    focused: document.activeElement?.id,
+  }));
+  check(!declined.snapshot.cameraOpen && declined.calls === 0 && declined.focused === 'handBtn', 'Declining consent releases nothing, requests no camera, and returns focus to 手势');
+  await page.click('#handBtn');
+  await approveCameraConsent(page);
   await page.waitForFunction(() => {
     const snapshot = window.__NOEL__.snapshot;
     return snapshot.cameraOpen && (!document.querySelector('#camError').hidden || snapshot.gestureType !== 'none');
   }, null, { timeout: 15000 });
+  check((await page.evaluate(() => window.__cameraCalls)) > 0, 'Only after explicit consent is getUserMedia actually called');
   const fallback = await page.evaluate(() => {
     const card = document.querySelector('#cameraCard').getBoundingClientRect();
     const greet = document.querySelector('#greetingWrap').getBoundingClientRect();
@@ -143,12 +199,18 @@ try {
   if (fallback.errorVisible) {
     await page.click('#camOfflineDemo');
   }
-  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'open', null, { timeout: 10000, polling: 24 });
+  await page.waitForFunction(() => {
+    const snapshot = window.__NOEL__.snapshot;
+    return snapshot.gestureType === 'open' && snapshot.bloomTarget === 1;
+  }, null, { timeout: 10000, polling: 24 });
   const openDemo = await snap(page);
   check(openDemo.bloomTarget === 1, 'Open-palm state asks the star tree to bloom outward');
   await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.35, null, { timeout: 5000, polling: 24 });
   check((await snap(page)).bloom > 0.35, 'The tree visibly begins to spread open');
-  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'fist', null, { timeout: 9000, polling: 24 });
+  await page.waitForFunction(() => {
+    const snapshot = window.__NOEL__.snapshot;
+    return snapshot.gestureType === 'fist' && snapshot.bloomTarget === -0.58;
+  }, null, { timeout: 9000, polling: 24 });
   const fistDemo = await snap(page);
   check(fistDemo.bloomTarget === -0.58, 'Closed-fist state asks the star tree to gather tightly');
   check(/握紧|聚合/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the current hand state');
@@ -156,7 +218,10 @@ try {
   await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < 0, null, { timeout: 5000, polling: 24 });
   check((await snap(page)).bloom < 0, 'The tree visibly contracts on a fist');
 
-  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'move', null, { timeout: 7000, polling: 24 });
+  await page.waitForFunction(() => {
+    const snapshot = window.__NOEL__.snapshot;
+    return snapshot.gestureType === 'move' && snapshot.bloomTarget === 0;
+  }, null, { timeout: 7000, polling: 24 });
   const beforeMove = await snap(page);
   await page.waitForTimeout(750);
   const afterMove = await snap(page);
@@ -217,7 +282,11 @@ try {
   const replaySettled = await snap(page);
   check(replay.mode === 'intro' && replaySettled.mode === 'intro' && !replaySettled.treeReady && replaySettled.introT >= 0 && replaySettled.introT < 1.1, 'Replay starts the film again from the girl’s entrance');
   check(replay.bellCount === 0 && replay.totalDings === 0 && replay.clickIndex === 0, 'Replay resets the carol and tap counter');
-  check(replay.cameraOpen === false && replay.targetYaw === 0 && replay.targetPitch === 0.075 && replay.userOrbited === false, 'Replay resets camera, orbit and gestures');
+  check(
+    replay.cameraOpen === false && replay.cameraConsentOpen === false && replay.cameraConsentGranted === false
+      && replay.targetYaw === 0 && replay.targetPitch === 0.075 && replay.userOrbited === false,
+    'Replay resets camera consent, camera, orbit and gestures',
+  );
   await page.screenshot({ path: resolve(SHOTS, '17-replay.png') });
   await waitForTree(page, 29000);
   const replayedTree = await snap(page);

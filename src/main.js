@@ -21,7 +21,6 @@ const bellStarLayer = $('bellStarLayer');
 const greetingWrap = $('greetingWrap');
 const greetingText = $('greetingText');
 const greetingSub = $('greetingSub');
-const greetingSignature = $('greetingSignature');
 const introLine = $('introLine');
 const introLineText = $('introLineText');
 const hint = $('hint');
@@ -54,6 +53,9 @@ const camErrorTitle = $('camErrorTitle');
 const camErrorText = $('camErrorText');
 const camRetry = $('camRetry');
 const camOfflineDemo = $('camOfflineDemo');
+const cameraConsent = $('cameraConsent');
+const cameraConsentAllow = $('cameraConsentAllow');
+const cameraConsentCancel = $('cameraConsentCancel');
 
 const photoInput = $('photoInput');
 const photoModal = $('photoModal');
@@ -84,7 +86,6 @@ for (const word of greetingWords) {
   greetingText.appendChild(span);
 }
 greetingSub.textContent = wishConfig.greetingSub;
-greetingSignature.textContent = wishConfig.greetingSignature;
 
 /* ─────────────────────────────  shared state  ──────────────────────────── */
 
@@ -191,6 +192,8 @@ function resetStoryState() {
 function initIntro() {
   clearIntroTimers();
   closeCamera({ restoreHint: false });
+  hideCameraConsent({ restoreFocus: false });
+  cameraConsentGranted = false;
   hint.classList.remove('show');
   clearHintTimer();
   clearTimeout(toastTimer);
@@ -215,7 +218,6 @@ function initIntro() {
   greetingWrap.setAttribute('aria-hidden', 'true');
   greetingText.querySelectorAll('.gw').forEach((word) => word.classList.remove('shown'));
   greetingSub.classList.remove('shown');
-  greetingSignature.classList.remove('shown');
 
   resetOrbit(true);
   bloom = 0;
@@ -263,7 +265,6 @@ function enterTree(now) {
     after(420 + index * 175, () => word.classList.add('shown'));
   });
   after(980, () => greetingSub.classList.add('shown'));
-  after(1300, () => greetingSignature.classList.add('shown'));
   after(2450, () => {
     if (treeReady && !cameraOpen) showDefaultHint();
   });
@@ -757,6 +758,8 @@ soundBtn.addEventListener('click', async () => {
 /* ───────────────────────────  camera + gestures  ───────────────────────── */
 
 let cameraOpen = false;
+let cameraConsentGranted = false;
+let cameraConsentReturnFocus = null;
 let camStateMessage = '';
 let gestureType = 'none';
 let handModel = { detected: false, point: null, type: 'none' };
@@ -813,8 +816,46 @@ const gesture = new GestureController({
   },
 });
 
+function showCameraConsent(trigger = handBtn) {
+  if (!treeReady || mode !== 'tree' || cameraOpen || !cameraConsent.hidden) return;
+  cameraConsentReturnFocus = trigger || handBtn;
+  cameraConsent.hidden = false;
+  handBtn.setAttribute('aria-expanded', 'false');
+  const card = cameraConsent.querySelector('.consent-card');
+  if (card) {
+    card.style.animation = 'none';
+    void card.offsetWidth;
+    card.style.animation = '';
+  }
+  requestAnimationFrame(() => {
+    if (!cameraConsent.hidden) cameraConsentAllow.focus({ preventScroll: true });
+  });
+}
+
+function hideCameraConsent({ restoreFocus = true } = {}) {
+  if (cameraConsent.hidden) return;
+  cameraConsent.hidden = true;
+  const target = cameraConsentReturnFocus;
+  cameraConsentReturnFocus = null;
+  if (restoreFocus && target && target.offsetParent !== null) {
+    target.focus({ preventScroll: true });
+  }
+}
+
+function grantCameraConsent() {
+  if (cameraConsent.hidden) return;
+  cameraConsentGranted = true;
+  hideCameraConsent({ restoreFocus: false });
+  openCamera();
+  if (cameraOpen) camClose.focus({ preventScroll: true });
+}
+
 function openCamera() {
   if (!treeReady || mode !== 'tree') return;
+  if (!cameraConsentGranted) {
+    showCameraConsent();
+    return;
+  }
   cameraOpen = true;
   stage.classList.add('camera-open');
   cameraCard.setAttribute('aria-hidden', 'false');
@@ -850,7 +891,17 @@ function closeCamera({ restoreHint = true } = {}) {
 
 handBtn.addEventListener('click', () => {
   if (cameraOpen) closeCamera();
-  else openCamera();
+  else if (!cameraConsent.hidden) return;
+  else if (cameraConsentGranted) openCamera();
+  else showCameraConsent(handBtn);
+});
+
+cameraConsentAllow.addEventListener('click', grantCameraConsent);
+
+cameraConsentCancel.addEventListener('click', () => hideCameraConsent());
+
+cameraConsent.addEventListener('pointerdown', (event) => {
+  if (event.target === cameraConsent) hideCameraConsent();
 });
 
 camClose.addEventListener('click', () => {
@@ -969,6 +1020,23 @@ replayBtn.addEventListener('click', () => {
 /* ────────────────────────────────  keyboard  ───────────────────────────── */
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Tab' && !cameraConsent.hidden) {
+    const focusable = [...cameraConsent.querySelectorAll('button:not([disabled])')];
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!cameraConsent.contains(document.activeElement)) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    } else if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (event.key !== 'Escape') return;
   if (!photoModal.hidden) {
     closePhotoModal();
@@ -980,6 +1048,10 @@ document.addEventListener('keydown', (event) => {
     soundGate.hidden = true;
     startBtn.disabled = false;
     startBtn.focus({ preventScroll: true });
+    return;
+  }
+  if (!cameraConsent.hidden) {
+    hideCameraConsent();
     return;
   }
   if (cameraOpen) {
@@ -1032,6 +1104,8 @@ if (new URLSearchParams(window.location.search).has('debug')) {
         mode,
         treeReady,
         cameraOpen,
+        cameraConsentOpen: !cameraConsent.hidden,
+        cameraConsentGranted,
         gestureType,
         bloom,
         bloomTarget,
