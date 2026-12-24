@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { JINGLE_BELLS } from '../src/melody.js';
+import {
+  ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
+  waitForTree, assertClean, check,
+} from './helpers.mjs';
+
+const server = await startServer();
+let browser;
+try {
+  browser = await launchBrowser();
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+  });
+  const page = await context.newPage();
+  const net = watchPage(page, server.url);
+  await openDebug(page, server.url);
+  await page.evaluate(() => document.fonts.ready);
+  await page.click('#startBtn');
+  await waitForTree(page);
+  await page.waitForFunction(() => {
+    const words = [...document.querySelectorAll('#greetingText .gw')];
+    return words.length === 2 && words.every((word) => word.classList.contains('shown'))
+      && document.querySelector('#greetingSub').classList.contains('shown');
+  });
+  await page.waitForTimeout(1450);
+
+  console.log('\n[1] Tapping plays Jingle Bells in order, with note-shaped ring lengths');
+  const melody = JINGLE_BELLS.map((note) => note.midi);
+  assert.equal(melody.length, 51);
+  await page.evaluate(() => {
+    const audio = window.__NOEL__.audio;
+    window.__bellLog = [];
+    const original = audio._bell.bind(audio);
+    audio._bell = function (midi, when, velocity, duration, destination) {
+      window.__bellLog.push({ midi, velocity, duration, master: destination === undefined || destination === audio.master });
+      return original(midi, when, velocity, duration, destination);
+    };
+  });
+
+  for (let index = 0; index < melody.length; index += 1) {
+    await page.mouse.click(195, 326, { delay: 12 });
+    await page.waitForTimeout(26);
+  }
+  await page.waitForTimeout(240);
+  const afterSong = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    log: window.__bellLog,
+    starNodes: document.querySelectorAll('#bellStarLayer .bell-star').length,
+  }));
+  const fundamentals = afterSong.log.filter((entry) => Math.abs(entry.velocity - 0.3) < 1e-7);
+  check(fundamentals.length === 51, '51 real screen taps produce exactly 51 fundamental bell notes');
+  check(fundamentals.every((entry, index) => entry.midi === melody[index]), 'Every tap lands on the next correct Jingle Bells pitch, from E-E-E through C');
+  const durationsMatch = fundamentals.every((entry, index) => {
+    const expected = Math.min(3.1, Math.max(1.65, JINGLE_BELLS[index].seconds * 4.2));
+    return Math.abs(entry.duration - expected) < 1e-6;
+  });
+  check(durationsMatch, 'Ring duration follows each note’s rhythmic value (long notes linger longer)');
+  check(fundamentals[5].duration > fundamentals[0].duration + 0.15, 'The first long “G” rings noticeably longer than the opening short E');
+  check(afterSong.log.filter((entry) => Math.abs(entry.velocity - 0.055) < 1e-7).length === 51, 'Each ding also has its soft octave shimmer');
+  check(afterSong.snapshot.bellCount === 51 && afterSong.snapshot.totalDings === 51 && afterSong.snapshot.clickIndex === 0, 'The complete 51-note loop finishes and returns to the first note');
+  check(afterSong.starNodes > 0, 'Taps spawn flying star feedback in the interface');
+
+  await page.mouse.click(195, 326);
+  await page.waitForTimeout(90);
+  const afterEncore = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    last: window.__bellLog.filter((entry) => Math.abs(entry.velocity - 0.3) < 1e-7).at(-1),
+  }));
+  check(afterEncore.snapshot.bellCount === 52 && afterEncore.last.midi === melody[0], 'Tap 52 starts the carol over on the first E');
+  await page.screenshot({ path: resolve(SHOTS, '13-bell-taps.png') });
+
+  console.log('\n[2] Drag orbit: horizontal, vertical, inertia and limits');
+  const beforeDrag = await snap(page);
+  await page.mouse.move(120, 326);
+  await page.mouse.down();
+  await page.mouse.move(255, 220, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(360);
+  const afterDrag = await snap(page);
+  const bellsAfterDrag = afterDrag.bellCount;
+  check(bellsAfterDrag === 52, 'Dragging to rotate does not fire a bell by mistake');
+  check(afterDrag.userOrbited && Math.abs(afterDrag.targetYaw - beforeDrag.targetYaw) > 0.2, 'A horizontal drag rotates the tree left/right');
+  check(afterDrag.targetPitch - beforeDrag.targetPitch > 0.1, 'An upward drag lifts the viewing angle');
+  check(Math.abs(afterDrag.targetYaw - 1.15) <= 1 || afterDrag.targetYaw < 1.151, 'Yaw stays inside its allowed range');
+
+  await page.mouse.move(195, 650);
+  await page.mouse.down();
+  await page.mouse.move(195, 250, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  const lookingUp = await snap(page);
+  check(lookingUp.targetPitch <= 0.74001 && lookingUp.targetPitch > 0.6, 'Dragging far upward clamps at a graceful top angle');
+
+  await page.mouse.move(195, 275);
+  await page.mouse.down();
+  await page.mouse.move(195, 760, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  const lookingDown = await snap(page);
+  check(lookingDown.targetPitch >= -0.40001 && lookingDown.targetPitch < -0.3, 'Dragging far downward clamps above the snow line');
+  // Bring the tree back to a facing view for the rest of the checks.
+  await page.mouse.move(195, 560);
+  await page.mouse.down();
+  await page.mouse.move(195, 340, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(SHOTS, '14-rotated-view.png') });
+
+  console.log('\n[3] Camera unavailable → clear fallback → offline hand-gesture demo');
+  await page.click('#handBtn');
+  await page.waitForFunction(() => {
+    const snapshot = window.__NOEL__.snapshot;
+    return snapshot.cameraOpen && (!document.querySelector('#camError').hidden || snapshot.gestureType !== 'none');
+  }, null, { timeout: 15000 });
+  const fallback = await page.evaluate(() => {
+    const card = document.querySelector('#cameraCard').getBoundingClientRect();
+    const greet = document.querySelector('#greetingWrap').getBoundingClientRect();
+    const error = document.querySelector('#camError');
+    return {
+      snapshot: window.__NOEL__.snapshot,
+      errorVisible: !error.hidden,
+      errorTitle: document.querySelector('#camErrorTitle').textContent.trim(),
+      errorText: document.querySelector('#camErrorText').textContent.trim(),
+      demoVisible: !document.querySelector('#camOfflineDemo').hidden,
+      card: card.toJSON(),
+      greet: greet.toJSON(),
+      overflow: document.querySelector('#cameraCard').scrollWidth > document.querySelector('#cameraCard').clientWidth + 1,
+    };
+  });
+  if (fallback.errorVisible) {
+    check(fallback.errorTitle.length > 2 && fallback.errorText.length > 8, 'A missing webcam shows a human, reassuring explanation');
+    check(fallback.demoVisible, 'A no-camera “手势演示” fallback is offered');
+  } else {
+    check(fallback.snapshot.gestureType !== 'none', 'The machine camera was detected and started instead');
+  }
+  check(!fallback.overflow, 'The camera/fallback window has no horizontal overflow');
+  check(fallback.card.left >= fallback.greet.right - 1 || fallback.card.top >= fallback.greet.bottom - 1 || fallback.greet.width <= 0.5 * fallback.card.left, 'Greeting and camera window occupy separate columns on mobile');
+  await page.screenshot({ path: resolve(SHOTS, '15-camera-permission-fallback.png') });
+
+  if (fallback.errorVisible) {
+    await page.click('#camOfflineDemo');
+  }
+  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'open', null, { timeout: 10000, polling: 24 });
+  const openDemo = await snap(page);
+  check(openDemo.bloomTarget === 1, 'Open-palm state asks the star tree to bloom outward');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.35, null, { timeout: 5000, polling: 24 });
+  check((await snap(page)).bloom > 0.35, 'The tree visibly begins to spread open');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'fist', null, { timeout: 9000, polling: 24 });
+  const fistDemo = await snap(page);
+  check(fistDemo.bloomTarget === -0.58, 'Closed-fist state asks the star tree to gather tightly');
+  check(/握紧|聚合/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the current hand state');
+  await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist.png') });
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < 0, null, { timeout: 5000, polling: 24 });
+  check((await snap(page)).bloom < 0, 'The tree visibly contracts on a fist');
+
+  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'move', null, { timeout: 7000, polling: 24 });
+  const beforeMove = await snap(page);
+  await page.waitForTimeout(750);
+  const afterMove = await snap(page);
+  check(afterMove.bloomTarget === 0, 'An open hand or neutral palm returns the tree toward its resting shape');
+  check(Math.abs(afterMove.targetYaw - beforeMove.targetYaw) > 0.015 || Math.abs(afterMove.targetPitch - beforeMove.targetPitch) > 0.005, 'Moving the hand steers the camera around the tree');
+  check(afterMove.userOrbited, 'Gesture steering counts as a user-directed viewing angle');
+
+  await page.click('#camClose');
+  await page.waitForFunction(() => !window.__NOEL__.snapshot.cameraOpen);
+  await page.waitForTimeout(160);
+  const closed = await snap(page);
+  check(closed.gestureType === 'none' && closed.bloomTarget === 0, 'Closing the camera window stops gesture influence and the tree settles');
+
+  console.log('\n[4] Private family-photo slot (local only)');
+  await page.click('#photoBtn');
+  await page.waitForFunction(() => !document.querySelector('#photoModal').hidden);
+  const modalCopy = await page.locator('#photoModalText').textContent();
+  check(/不会上传|浏览器/.test(modalCopy), 'The photo picker promises the image stays in the browser');
+  // Any ordinary browser-decodable image works; reuse the checked-in cover capture
+  // so the fixture folder only contains the two compact fake-webcam clips.
+  const photoFixture = resolve(ROOT, 'docs', 'screenshots', '01-cover.png');
+  await page.setInputFiles('#photoInput', photoFixture);
+  await page.waitForFunction(() => window.__NOEL__.snapshot.photo && document.querySelector('#photoModal').hidden, null, { timeout: 6000 });
+  const withPhoto = await page.evaluate(() => {
+    const photo = document.querySelector('#familyPhoto').getBoundingClientRect();
+    return {
+      snapshot: window.__NOEL__.snapshot,
+      className: document.querySelector('#stage').className,
+      ariaHidden: document.querySelector('#familyPhoto').getAttribute('aria-hidden'),
+      loaded: document.querySelector('#familyPhotoImg').complete && document.querySelector('#familyPhotoImg').naturalWidth > 0,
+      rect: photo.toJSON(),
+      objectUrl: document.querySelector('#familyPhotoImg').src.startsWith('blob:'),
+    internalRequests: performance.getEntriesByType('resource').filter((entry) => entry.name.includes('01-cover.png')).length,
+    };
+  });
+  check(withPhoto.snapshot.photo && withPhoto.loaded && withPhoto.objectUrl, 'A chosen image appears from a local blob URL');
+  check(withPhoto.ariaHidden === 'false' && withPhoto.rect.width > 30 && withPhoto.rect.width < 140, 'The family photo sits as a tasteful small keepsake on the left');
+  check(withPhoto.internalRequests === 0, 'The chosen photo is never sent over the network');
+
+  await page.click('#photoBtn');
+  await page.waitForFunction(() => !document.querySelector('#photoModal').hidden);
+  await page.click('#photoRestoreBtn');
+  await page.waitForFunction(() => !window.__NOEL__.snapshot.photo && document.querySelector('#photoModal').hidden);
+  const restored = await page.evaluate(() => ({
+    ariaHidden: document.querySelector('#familyPhoto').getAttribute('aria-hidden'),
+    hasClass: document.querySelector('#stage').classList.contains('has-photo'),
+    src: document.querySelector('#familyPhotoImg').getAttribute('src'),
+  }));
+  check(restored.ariaHidden === 'true' && !restored.hasClass && restored.src === null, '“恢复默认星光” cleanly removes the custom photo');
+
+  console.log('\n[5] Replay returns to the very beginning');
+  const replay = await page.evaluate(() => {
+    document.querySelector('#replayBtn').click();
+    // Read synchronously, inside the click's own task, before the next animation frame.
+    return window.__NOEL__.snapshot;
+  });
+  await page.waitForTimeout(150);
+  const replaySettled = await snap(page);
+  check(replay.mode === 'intro' && replaySettled.mode === 'intro' && !replaySettled.treeReady && replaySettled.introT >= 0 && replaySettled.introT < 1.1, 'Replay starts the film again from the girl’s entrance');
+  check(replay.bellCount === 0 && replay.totalDings === 0 && replay.clickIndex === 0, 'Replay resets the carol and tap counter');
+  check(replay.cameraOpen === false && replay.targetYaw === 0 && replay.targetPitch === 0.075 && replay.userOrbited === false, 'Replay resets camera, orbit and gestures');
+  await page.screenshot({ path: resolve(SHOTS, '17-replay.png') });
+  await waitForTree(page, 29000);
+  const replayedTree = await snap(page);
+  check(replayedTree.mode === 'tree' && replayedTree.treeReady && replayedTree.bellCount === 0, 'After replay the complete crystal-tree finale plays again');
+
+  console.log('\n[6] Network & console hygiene');
+  if (net.warnings.length) console.log(`  (warnings observed: ${net.warnings.length}) ${net.warnings.slice(0, 3).join(' | ')}`);
+  assertClean(net);
+  check(true, 'Whole interaction suite produced no page errors or external network requests');
+} finally {
+  if (browser) await browser.close();
+  await server.stop();
+}

@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import {
+  ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
+  waitIntroTime, waitForTree, assertClean, check,
+} from './helpers.mjs';
+
+const server = await startServer();
+let browser;
+const pageStart = Date.now();
+try {
+  browser = await launchBrowser();
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const net = watchPage(page, server.url);
+  await openDebug(page, server.url);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(350);
+
+  console.log('\n[1] Cover / responsive first paint');
+  const cover = await page.evaluate(() => {
+    const title = document.querySelector('.cover-title').getBoundingClientRect();
+    const start = document.querySelector('#startBtn').getBoundingClientRect();
+    return {
+      snapshot: window.__NOEL__.snapshot,
+      title: title.toJSON(),
+      start: start.toJSON(),
+      innerWidth,
+      innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      coverBackground: getComputedStyle(document.querySelector('#cover')).backgroundImage,
+    };
+  });
+  assert.equal(cover.snapshot.mode, 'cover');
+  check(cover.title.left > 6 && cover.title.right < cover.innerWidth - 6, 'Cover title fits inside a 390 px phone');
+  check(Math.abs(cover.start.left + cover.start.width / 2 - cover.innerWidth / 2) < 3, 'Start button is centered');
+  check(cover.scrollWidth <= cover.innerWidth, 'Cover has no horizontal overflow');
+  check(/radial-gradient/.test(cover.coverBackground), 'Cover uses the midnight-sky backdrop');
+  await page.screenshot({ path: resolve(SHOTS, '01-cover.png') });
+
+  console.log('\n[2] Start the one-take winter story');
+  await page.tap('#startBtn');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.mode === 'intro');
+  await waitIntroTime(page, 1.65);
+  const walk = await page.evaluate(() => {
+    const g = window.__NOEL__.girl;
+    const rect = g.layer.getBoundingClientRect();
+    return {
+      left: rect.left, right: rect.right, width: rect.width, height: rect.height,
+      opacity: Number(g.layer.style.opacity), visibility: g.layer.style.visibility,
+      handBall: g.el.handBall?.style.opacity, wand: g.el.wand?.style.opacity,
+    };
+  });
+  check(walk.opacity > 0.7 && walk.visibility === 'visible', 'The girl is visible during her quiet entrance');
+  check(walk.left + walk.width / 2 < 178, 'She starts left of center and walks toward the middle');
+  check(walk.height / walk.width > 1.25 && walk.height / walk.width < 2.6, 'Character proportions are an elegant stylized figure, not a bobblehead');
+  await page.screenshot({ path: resolve(SHOTS, '02-girl-walks-in.png') });
+
+  await waitIntroTime(page, 4.34);
+  const bend = await page.evaluate(() => {
+    const g = window.__NOEL__.girl;
+    const rect = g.layer.getBoundingClientRect();
+    const transform = g.el.rig.getAttribute('transform') || '';
+    const translate = transform.match(/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/);
+    return {
+      center: rect.left + rect.width / 2,
+      rigY: translate ? Number(translate[2]) : 0,
+      handBall: g.el.handBall?.style.opacity,
+    };
+  });
+  check(Math.abs(bend.center - 195) < 12, 'She reaches the center of the portrait stage');
+  check(bend.rigY > 6, 'She visibly bends down toward the snow');
+  await page.screenshot({ path: resolve(SHOTS, '03-bends-for-snow.png') });
+
+  await waitIntroTime(page, 5.31);
+  const snowball = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    handBall: window.__NOEL__.girl.el.handBall?.style.opacity,
+  }));
+  check(snowball.handBall === '1', 'A snowball is scooped up into her hand');
+  check(snowball.snapshot.introT < 5.78, 'The snowball is held before the throw releases');
+  await page.screenshot({ path: resolve(SHOTS, '04-snowball-picked-up.png') });
+
+  await waitIntroTime(page, 5.86);
+  const throwFrame = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    thrown: window.__NOEL__.girl.el.thrownBall?.style.opacity,
+  }));
+  check(throwFrame.thrown === '1', 'The girl throws the snowball at the screen');
+  await page.screenshot({ path: resolve(SHOTS, '05-snowball-thrown.png') });
+
+  await page.waitForFunction(() => window.__NOEL__.snapshot.impactAge >= 0.085, null, { timeout: 5000, polling: 16 });
+  const impact = await snap(page);
+  check(impact.impactParticles > 30, 'Snow bursts across the screen on impact');
+  await page.screenshot({ path: resolve(SHOTS, '06-snow-hits-screen.png') });
+  await page.waitForFunction(() => window.__NOEL__.snapshot.impactAge >= 0.72, null, { timeout: 5000, polling: 16 });
+  const fallingSnow = await snap(page);
+  check(fallingSnow.impactParticles > 10, 'Snow keeps sliding down the screen after the hit');
+  await page.screenshot({ path: resolve(SHOTS, '07-snow-slides-down.png') });
+
+  console.log('\n[3] Left-hand arc, held stardust, one-second dissolve');
+  await waitIntroTime(page, 8.72);
+  const arc = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    wand: window.__NOEL__.girl.el.wand?.style.opacity,
+  }));
+  check(Number(arc.wand) > 0.5, 'Her left hand lifts a glowing wand');
+  check(arc.snapshot.trailAlpha > 0.95, 'Finger-tip trail stars are at full sparkle');
+  check(arc.snapshot.arcPoints > 8 && arc.snapshot.trailParticles > 10, 'A curved trail of stars follows the arc');
+  await page.screenshot({ path: resolve(SHOTS, '08-stardust-arc.png') });
+
+  await waitIntroTime(page, 10.82);
+  const held = await snap(page);
+  check(held.trailAlpha > 0.98, 'The finished star arc is held for about one second');
+  check(held.trailParticles > 18, 'Lots of stars linger along the finished arc');
+  await page.screenshot({ path: resolve(SHOTS, '09-stardust-lingers.png') });
+
+  await waitIntroTime(page, 12.08);
+  const dissolved = await snap(page);
+  check(dissolved.trailAlpha === 0, 'The stardust dissolves completely after the hold');
+  check(dissolved.ascendT >= 0, 'The camera starts rising as the stars fade');
+  await page.screenshot({ path: resolve(SHOTS, '10-camera-rises.png') });
+
+  await page.waitForFunction(() => window.__NOEL__.snapshot.ascendP >= 0.43, null, { timeout: 7000, polling: 16 });
+  await page.screenshot({ path: resolve(SHOTS, '11-cyan-orbs-spiral.png') });
+
+  console.log('\n[4] Crystal tree finale');
+  await waitForTree(page, 30000);
+  await page.waitForFunction(() => {
+    const words = [...document.querySelectorAll('#greetingText .gw')];
+    return words.length === 2 && words.every((word) => word.classList.contains('shown'))
+      && document.querySelector('#greetingSub').classList.contains('shown')
+      && document.querySelector('#greetingWrap').getAttribute('aria-hidden') === 'false';
+  }, null, { timeout: 5000 });
+  await page.waitForTimeout(1350);
+  const final = await page.evaluate(() => {
+    const stage = document.querySelector('#stage').getBoundingClientRect();
+    const title = document.querySelector('#greetingText').getBoundingClientRect();
+    const text = getComputedStyle(document.querySelector('#greetingText .gw'));
+    const wrap = document.querySelector('#greetingWrap').getBoundingClientRect();
+    return {
+      snapshot: window.__NOEL__.snapshot,
+      title: title.toJSON(), wrap: wrap.toJSON(), stage: stage.toJSON(),
+      ariaLabel: document.querySelector('#greetingText').getAttribute('aria-label'),
+      gradient: text.backgroundImage,
+      subtitle: document.querySelector('#greetingSub').textContent.trim(),
+      viewport: [innerWidth, innerHeight],
+    };
+  });
+  const { snapshot: ready } = final;
+  assert.equal(ready.mode, 'tree');
+  check(ready.treeReady && ready.ascendP === 1, 'The camera finishes its upward spiral and the tree is ready');
+  check(ready.treePoints >= 1500, `Cyan point-cloud tree has ${ready.treePoints} individually lit points`);
+  check(final.ariaLabel === 'Merry Christmas' && final.gradient.includes('linear-gradient'), 'A large golden-gradient “Merry Christmas” greets them at the base');
+  check(final.title.left >= final.stage.left && final.title.right <= final.stage.right - 3, 'The greeting fits cleanly on the portrait stage');
+  check(final.subtitle.length > 5 && final.subtitle.includes('岁岁'), 'The warm wish to Mom & Dad is present below the greeting');
+  check(final.title.height < 100, 'The greeting sits as a single golden signature line before camera opens');
+  await page.screenshot({ path: resolve(SHOTS, '12-crystal-tree.png') });
+
+  console.log('\n[5] Accessibility, memory, network');
+  const ax = await page.locator('#stage').ariaSnapshot();
+  check(ax.includes('Merry Christmas'), 'The finished scene exposes a meaningful accessibility label');
+  check(ax.includes('手势控制'), 'Gesture controls are reachable by accessible name');
+  check(net.warnings.length === 0, `No console warnings${net.warnings.length ? ` (${net.warnings.join(' | ')})` : ''}`);
+  assertClean(net);
+  check(true, 'No page errors, console errors, or external network requests');
+  check(await page.evaluate(() => window.__NOEL__.audio.ctx?.state === 'running'), 'Web Audio is running after the first tap');
+  console.log(`\nSmoke test passed in ${((Date.now() - pageStart) / 1000).toFixed(1)}s`);
+} finally {
+  if (browser) await browser.close();
+  await server.stop();
+}

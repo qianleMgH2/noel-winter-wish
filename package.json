@@ -1,0 +1,19 @@
+{
+  "name": "noel-a-winter-wish",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A hand-made snowy Christmas surprise for Mom & Dad — original canvas animation, Jingle Bells bell notes, orbit camera and real-time hand gestures.",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "test": "node tests/smoke.mjs",
+    "test:ui": "node tests/interactions.mjs",
+    "test:camera": "node tests/camera-real.mjs",
+    "test:responsive": "node tests/responsive.mjs",
+    "test:perf": "node tests/performance.mjs",
+    "test:all": "node tests/smoke.mjs && node tests/interactions.mjs && node tests/camera-real.mjs && node tests/responsive.mjs && node tests/performance.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0"
+  }
+}

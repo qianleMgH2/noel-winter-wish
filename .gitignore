@@ -1,0 +1,10 @@
+# Local dependencies and tool output
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Empty / temporary test captures
+tests/fixtures/generated/
+tests/tmp/
+.playwright/
