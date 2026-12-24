@@ -34,6 +34,8 @@ try {
       innerHeight,
       scrollWidth: document.documentElement.scrollWidth,
       coverBackground: getComputedStyle(document.querySelector('#cover')).backgroundImage,
+      eyebrow: document.querySelector('#coverEyebrow').textContent.trim(),
+      name: document.querySelector('#coverName').textContent.trim(),
     };
   });
   assert.equal(cover.snapshot.mode, 'cover');
@@ -41,6 +43,7 @@ try {
   check(Math.abs(cover.start.left + cover.start.width / 2 - cover.innerWidth / 2) < 3, 'Start button is centered');
   check(cover.scrollWidth <= cover.innerWidth, 'Cover has no horizontal overflow');
   check(/radial-gradient/.test(cover.coverBackground), 'Cover uses the midnight-sky backdrop');
+  check(cover.eyebrow === 'FOR YOU' && cover.name === '亲爱的你', 'The cover addresses the viewer directly as “you”');
   await page.screenshot({ path: resolve(SHOTS, '01-cover.png') });
 
   console.log('\n[2] Start the one-take winter story');
@@ -158,7 +161,7 @@ try {
   check(ready.treePoints >= 1500, `Cyan point-cloud tree has ${ready.treePoints} individually lit points`);
   check(final.ariaLabel === 'Merry Christmas' && final.gradient.includes('linear-gradient'), 'A large golden-gradient “Merry Christmas” greets them at the base');
   check(final.title.left >= final.stage.left && final.title.right <= final.stage.right - 3, 'The greeting fits cleanly on the portrait stage');
-  check(final.subtitle.length > 5 && final.subtitle.includes('岁岁'), 'The warm wish to Mom & Dad is present below the greeting');
+  check(final.subtitle === '愿你平安喜乐，岁岁有雪，年年安康', 'The warm wish to “you” ends with 年年安康 below the greeting');
   check(final.title.height < 100, 'The greeting sits as a single golden signature line before camera opens');
   await page.screenshot({ path: resolve(SHOTS, '12-crystal-tree.png') });
 

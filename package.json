@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A hand-made snowy Christmas surprise for Mom & Dad — original canvas animation, Jingle Bells bell notes, orbit camera and real-time hand gestures.",
+  "description": "A hand-made snowy Christmas surprise for you — original canvas animation, Jingle Bells bell notes, orbit camera and real-time hand gestures.",
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "test": "node tests/smoke.mjs",

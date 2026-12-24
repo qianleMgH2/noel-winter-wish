@@ -49,10 +49,19 @@ try {
       title: title.textContent.replace(/\s+/g, ' ').trim(),
       fits: rect.left >= stage.left - 1 && rect.right <= stage.right + 1,
       fonts: [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family),
+      eyebrow: document.querySelector('#coverEyebrow').textContent.trim(),
+      name: document.querySelector('#coverName').textContent.trim(),
+      bodyCopy: document.body.textContent,
+      metaDescription: document.querySelector('meta[property="og:description"]').content,
     };
   });
   check(cover.title.includes('A Christmas Wish') && cover.fits, 'The cover headline fits and the self-hosted display font is loaded');
   check(cover.fonts.some((family) => /Great Vibes/i.test(family)), 'Great Vibes is served from the deployed GitHub Pages site');
+  check(cover.eyebrow === 'FOR YOU' && cover.name === '亲爱的你', 'The deployed cover is addressed to “you”, not to Mom & Dad');
+  check(
+    cover.metaDescription.startsWith('亲爱的你') && !/爸爸妈妈|你们/.test(cover.bodyCopy),
+    'The deployed metadata and page copy contain no leftover “爸爸妈妈” wording',
+  );
 
   await page.click('#startBtn');
   await waitForTree(page, 32000);
@@ -62,6 +71,14 @@ try {
     return words.length === 2 && words.every((word) => word.classList.contains('shown'))
       && document.querySelector('#greetingSub').classList.contains('shown');
   }, null, { timeout: 12000 });
+  const wishCopy = await page.evaluate(() => ({
+    subtitle: document.querySelector('#greetingSub').textContent.trim(),
+    signature: document.querySelector('#greetingSignature').textContent.trim(),
+  }));
+  check(
+    wishCopy.subtitle === '愿你平安喜乐，岁岁有雪，年年安康' && wishCopy.signature === '—— 永远爱你的我',
+    'The live greeting ends with 年年安康 and the signature speaks to “你”',
+  );
 
   await page.evaluate(() => {
     const audio = window.__NOEL__.audio;
