@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Smoke the actual deployed GitHub Pages URL — not the local server.
+ * Verifies that the real link loads only its own assets, plays the story,
+ * rings Jingle Bells and can run the hand model through the HTTPS camera.
+ *
+ * Run: npm run test:live
+ * Override the URL: LIVE_URL=https://example.com/noel npm run test:live
+ */
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  ROOT, SHOTS, launchBrowser, watchPage, waitForTree, snap, assertClean, check,
+} from './helpers.mjs';
+
+const LIVE = (process.env.LIVE_URL || 'https://qianlemgh2.github.io/noel-winter-wish').replace(/\/$/, '');
+const origin = new URL(LIVE).origin;
+const clips = resolve(ROOT, 'tests', 'fixtures');
+mkdirSync(SHOTS, { recursive: true });
+
+const browser = await launchBrowser([
+  '--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream',
+  `--use-file-for-fake-video-capture=${resolve(clips, 'open.mjpeg')}`,
+]);
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 1,
+});
+const page = await context.newPage();
+const net = watchPage(page, origin);
+
+try {
+  console.log(`\n[LIVE GitHub Pages] ${LIVE}/`);
+  const response = await page.goto(`${LIVE}/?live=1&debug=1&ts=${Date.now()}`, {
+    waitUntil: 'networkidle',
+    timeout: 70000,
+  });
+  assert.equal(response.status(), 200, 'Live GitHub Pages URL should answer with HTTP 200');
+  await page.waitForFunction(() => Boolean(window.__NOEL__), null, { timeout: 20000 });
+  check((await page.title()).includes('A Christmas Wish'), 'The deployed page loads with its title');
+
+  const cover = await page.evaluate(() => {
+    const title = document.querySelector('#coverHeading');
+    const stage = document.querySelector('#stage').getBoundingClientRect();
+    const rect = title.getBoundingClientRect();
+    return {
+      title: title.textContent.replace(/\s+/g, ' ').trim(),
+      fits: rect.left >= stage.left - 1 && rect.right <= stage.right + 1,
+      fonts: [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family),
+    };
+  });
+  check(cover.title.includes('A Christmas Wish') && cover.fits, 'The cover headline fits and the self-hosted display font is loaded');
+  check(cover.fonts.some((family) => /Great Vibes/i.test(family)), 'Great Vibes is served from the deployed GitHub Pages site');
+
+  await page.click('#startBtn');
+  await waitForTree(page, 32000);
+  check((await snap(page)).treeReady, 'The complete snowy opening reaches the finished 1680-point tree on the live site');
+  await page.waitForFunction(() => {
+    const words = [...document.querySelectorAll('#greetingText .gw')];
+    return words.length === 2 && words.every((word) => word.classList.contains('shown'))
+      && document.querySelector('#greetingSub').classList.contains('shown');
+  }, null, { timeout: 12000 });
+
+  await page.evaluate(() => {
+    const audio = window.__NOEL__.audio;
+    window.__liveBellLog = [];
+    const original = audio._bell.bind(audio);
+    audio._bell = function (midi, when, velocity, duration, destination) {
+      window.__liveBellLog.push({ midi, velocity });
+      return original(midi, when, velocity, duration, destination);
+    };
+  });
+  for (const [x, y] of [[194, 320], [184, 510], [202, 420]]) {
+    await page.mouse.click(x, y, { delay: 12 });
+    await page.waitForTimeout(90);
+  }
+  await page.waitForTimeout(180);
+  const bells = await page.evaluate(() => ({
+    snapshot: window.__NOEL__.snapshot,
+    fundamentals: window.__liveBellLog.filter((entry) => Math.abs(entry.velocity - 0.3) < 1e-7),
+    stars: document.querySelectorAll('#bellStarLayer .bell-star').length,
+  }));
+  check(
+    bells.fundamentals.length === 3 && bells.fundamentals.every((entry) => entry.midi === 64),
+    'Three live taps ring the first three Jingle Bells notes, all E4 (MIDI 64)',
+  );
+  check(bells.snapshot.bellCount === 3 && bells.snapshot.totalDings === 3 && bells.stars > 0, 'The live bell counter and flying-star feedback work');
+  await page.screenshot({ path: resolve(SHOTS, '18-live-pages-tree.png') });
+
+  await page.click('#handBtn');
+  await page.waitForFunction(
+    () => window.__NOEL__.snapshot.cameraOpen && window.__NOEL__.snapshot.gestureType === 'open',
+    null,
+    { timeout: 45000, polling: 40 },
+  );
+  await page.waitForFunction(
+    () => window.__NOEL__.snapshot.bloomTarget === 1 && window.__NOEL__.snapshot.bloom > 0.36,
+    null,
+    { timeout: 7000, polling: 24 },
+  );
+  const camera = await page.evaluate(() => {
+    const app = window.__NOEL__;
+    const overlay = document.querySelector('#camOverlay');
+    const pixels = overlay.getContext('2d').getImageData(0, 0, overlay.width, overlay.height).data;
+    let lit = 0;
+    for (let i = 3; i < pixels.length; i += 16) if (pixels[i] > 0) lit += 1;
+    const video = document.querySelector('#camVideo');
+    return {
+      overlayLit: lit,
+      fps: app.gesture.fps,
+      gesture: app.snapshot.gestureType,
+      bloom: app.snapshot.bloom,
+      status: document.querySelector('#camStatus').textContent.trim(),
+      videoLive: video.srcObject instanceof MediaStream && video.srcObject.getVideoTracks().length > 0 && !video.paused,
+      errorHidden: document.querySelector('#camError').hidden,
+    };
+  });
+  console.log('  camera:', JSON.stringify({ ...camera, fps: Number(camera.fps).toFixed(1) }));
+  check(camera.errorHidden && camera.videoLive, 'HTTPS on GitHub Pages opens the fake webcam and plays a live stream');
+  check(camera.overlayLit > 10 && camera.gesture === 'open' && /张开/.test(camera.status), 'The deployed MediaPipe model recognises an open palm and paints the skeleton');
+  check(camera.bloom > 0.36, 'The recognised open palm visibly blooms the tree on the live site');
+  await page.screenshot({ path: resolve(SHOTS, '19-live-pages-camera.png') });
+
+  await page.click('#camClose');
+  await page.waitForFunction(() => !window.__NOEL__.snapshot.cameraOpen);
+  await page.waitForTimeout(160);
+  const closed = await snap(page);
+  check(closed.gestureType === 'none' && closed.bloomTarget === 0, 'Closing the window releases the live camera and lets the tree settle');
+  assertClean(net, 'live GitHub Pages');
+  check(net.outsideRequests.length === 0, 'The live page loads no CDN, font, analytics or other external origin');
+  console.log('  (MediaPipe software warnings are harmless if shown above.)');
+  console.log(`\nLive GitHub Pages verification passed — ${LIVE}/`);
+} finally {
+  await context.close();
+  await browser.close();
+}

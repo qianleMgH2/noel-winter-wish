@@ -11,6 +11,7 @@
     "test:camera": "node tests/camera-real.mjs",
     "test:responsive": "node tests/responsive.mjs",
     "test:perf": "node tests/performance.mjs",
+    "test:live": "node tests/live.mjs",
     "test:all": "node tests/smoke.mjs && node tests/interactions.mjs && node tests/camera-real.mjs && node tests/responsive.mjs && node tests/performance.mjs"
   },
   "devDependencies": {

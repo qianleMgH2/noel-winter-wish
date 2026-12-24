@@ -16,6 +16,7 @@ npm run test:all
 | `npm run test:camera` | [camera-real.mjs](camera-real.mjs)：用假摄像头播放真人手掌画面，加载真实 MediaPipe Hand Landmarker；检查张开 / 握拳分类、骨架绘制、树的状态变化与默认值收回 | `docs/screenshots/16-camera-real-open.png`、`17-camera-real-fist.png`、`16-gesture-demo-fist.png` |
 | `npm run test:responsive` | [responsive.mjs](responsive.mjs)：320×568、360×640、390×844、430×932、1440×960 五种视口 × 封面 / 树 / 摄像头卡片；检查裁切、横向溢出、按钮触碰尺寸；权限拒绝正常显示 | `docs/screenshots/responsive/` 下 15 张图 |
 | `npm run test:perf` | [performance.mjs](performance.mjs)：真实无头 Chrome 在 390×844、2× DPR 下跑 4 秒 FPS 统计；另做 4× CPU 节流下的“卡死兜底” | 控制台统计 |
+| `npm run test:live` | [live.mjs](live.mjs)：直接打开已部署的 GitHub Pages 线上地址，重新验证资源加载、开场成树、三次铃声与真实 MediaPipe 手势；默认地址见脚本，可用 `LIVE_URL` 覆盖 | `docs/screenshots/18-live-pages-tree.png`、`19-live-pages-camera.png` |
 
 测试会自动启动/停止本地静态服务器（默认自动寻找空闲端口），除了 `npm install` 与首次下载依赖外不需要联网。
 
