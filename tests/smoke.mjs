@@ -53,11 +53,18 @@ try {
   const walk = await page.evaluate(() => {
     const g = window.__NOEL__.girl;
     const rect = g.layer.getBoundingClientRect();
+    const pose = g._framePose || {};
     return {
       left: rect.left, right: rect.right, width: rect.width, height: rect.height,
       opacity: Number(g.layer.style.opacity), visibility: g.layer.style.visibility,
       handBall: g.el.handBall?.style.opacity, wand: g.el.wand?.style.opacity,
       legacyRig: Boolean(document.querySelector('#girlSvg')),
+      phase: pose.phase,
+      stride: pose.legLeft && pose.legRight
+        ? Math.abs(pose.legLeft.y - 446.201) + Math.abs(pose.legRight.y - 447.321) + Math.abs(pose.legLeft.x - 164.974)
+        : 0,
+      legCount: Object.keys(g.images).filter((name) => /^leg[LR]/.test(name)).length,
+      armCount: Object.keys(g.images).filter((name) => /^arm(Pick|Magic)/.test(name)).length,
       assets: Object.fromEntries(Object.entries(g.images).map(([name, image]) => [
         name, { src: image.src, width: image.naturalWidth, height: image.naturalHeight },
       ])),
@@ -68,10 +75,11 @@ try {
   check(walk.height / walk.width > 1.25 && walk.height / walk.width < 2.6, 'Character proportions are an elegant stylized figure, not a bobblehead');
   check(!walk.legacyRig, 'The opening now uses the supplied blue-haired character instead of the retired SVG girl');
   check(
-    Object.keys(walk.assets).length === 5
+    Object.keys(walk.assets).length === 11 && walk.legCount === 6 && walk.armCount === 4
       && Object.values(walk.assets).every((asset) => asset.src.includes('/assets/character/') && asset.width === 800 && asset.height === 1040),
-    'All five original-pixel character layers load from the local character asset folder',
+    'All eleven original-pixel character layers load from the local character asset folder',
   );
+  check(walk.phase === 'walk' && walk.stride > 0.5, 'Her knees and ankles articulate through an IK walk instead of sliding as rigid legs');
   await page.screenshot({ path: resolve(SHOTS, '02-girl-walks-in.png') });
 
   await waitIntroTime(page, 4.34);
@@ -83,11 +91,14 @@ try {
       center: rect.left + rect.width / 2,
       bend: Number(pose.crouch) || 0,
       upper: Number(pose.upper) || 0,
+      phase: pose.phase,
+      mouthOpen: Number(pose.face?.mouthOpen) || 0,
       handBall: g.el.handBall?.style.opacity,
     };
   });
   check(Math.abs(bend.center - 195) < 12, 'She reaches the center of the portrait stage');
-  check(bend.bend > 6 && bend.upper > 6, 'She visibly bends down toward the snow');
+  check(bend.bend > 25 && bend.upper < -20 && bend.phase === 'bend', 'She crouches at the knees and folds her torso deeply toward the snow');
+  check(bend.mouthOpen > 0.12, 'Her concentrated expression changes while she reaches for the snowball');
   await page.screenshot({ path: resolve(SHOTS, '03-bends-for-snow.png') });
 
   await waitIntroTime(page, 5.31);
@@ -126,6 +137,13 @@ try {
   check(arc.snapshot.trailAlpha > 0.95, 'Finger-tip trail stars are at full sparkle');
   check(arc.snapshot.arcPoints > 8 && arc.snapshot.trailParticles > 10, 'A curved trail of stars follows the arc');
   await page.screenshot({ path: resolve(SHOTS, '08-stardust-arc.png') });
+
+  await waitIntroTime(page, 9.55);
+  const joy = await page.evaluate(() => {
+    const face = window.__NOEL__.girl._framePose?.face || {};
+    return { smile: face.smile || 0, blush: face.blush || 0, blink: face.blink || 0 };
+  });
+  check(joy.smile > 0.62 && joy.blush > 0.3, 'Her face brightens into a blush and smile as the star arc blooms');
 
   await waitIntroTime(page, 10.82);
   const held = await snap(page);

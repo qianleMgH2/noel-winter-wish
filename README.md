@@ -82,7 +82,7 @@ npm run dev
 - **改开场旁白**：在 [src/main.js](src/main.js) 的 `CAPTIONS` 表里；每条都有中英双语。
 - **换树的高、颜色、点数**：在 [src/main.js](src/main.js) 创建 `new NoelScene(...)` 的配置里；颜色在 [src/config.js](src/config.js) 和 `scene.js` 的 `PALETTES`。
 - **改铃声旋律**：打开 [src/melody.js](src/melody.js)。每个音符写成 `[MIDI 音高, 八分音符个数]`，例如 C4 是 60。默认是《Jingle Bells》的完整一小节；不需要改音频文件。
-- **替换照片以外的素材**：小女孩是 [src/girl.js](src/girl.js) 里的 Canvas 2D 分层纸偶（头身上身、左右腿、双手臂五张透明 PNG，来自 `assets/character/`）；行走、弯腰、拾雪、投掷、抬左手画弧都由分层旋转与位移完成。背景和所有星点都是 Canvas 2D 现场画的，没有视频、没有 GIF。
+- **替换照片以外的素材**：小女孩是 [src/girl.js](src/girl.js) 里的 Canvas 2D 骨骼纸偶：上身躯干、左右大腿 / 小腿 / 靴子、左右上臂 / 前臂共 **11 张透明 PNG**（来自 `assets/character/`）。走路用双骨骼 IK 落步、深浅屈膝和反向摆臂；弯腰拾雪时膝、髋、躯干一起折叠；投掷和举左手画弧时由 IK 驱动手肘并避开脸部。眉毛、眨眼、腮红和嘴形随剧情实时变化。背景和所有星点都是 Canvas 2D 现场画的，没有视频、没有 GIF。
 
 改完再跑一遍测试（见 [tests/README.md](tests/README.md)），然后把改动推到 `main`，GitHub Pages 会自动更新。
 
@@ -143,7 +143,7 @@ npm run dev
 | 部分 | 做法 |
 | --- | --- |
 | 雪景与光球圣诞树 | Canvas 2D + 自写透视投影；约 1.6k 粒树点、环绕丝带、辉光/景深/拖尾在桌面 2× DPR 上实时渲染 |
-| 小女孩 | Canvas 2D 分层纸偶动画：五张透明 PNG 由 DOMMatrix 驱动，走路摆臂、屈膝弯腰、拾雪、投掷、左手画弧并带星尘杖；手臂划过脸前时自动退到身后，既保持原图长相也保证表情始终清楚 |
+| 小女孩 | Canvas 2D 骨骼纸偶动画：11 张原像素透明 PNG 由 DOMMatrix 驱动，双骨骼 IK 完成屈膝走路、深弯腰拾雪、投掷、左手举杖画弧；发梢/手肘过渡用分层叠压消除硬拼缝，举杖的手腕全程留在脸外侧的开放天空里，不穿脸、不藏到头发后面，并叠加随动作变化的眨眼、微笑、惊讶、腮红表情 |
 | 铃音 | Web Audio API 实时合成：基频 + 多个分音、指数包络、轻微立体声；没有 MP3 |
 | 手势 | 本地 MediaPipe Hand Landmarker（21 landmarks）+ 自写手势分类、移动映射、平滑和降级演示 |
 | 适配 | 320×568 到 430×932 手机竖屏与桌面窄舞台；`prefers-reduced-motion` 自动降雪量；所有按钮有键盘焦点样式 |
@@ -154,13 +154,13 @@ npm run dev
 ```text
 index.html                 页面结构与文案
 src/scene.js               雪夜 / 星尘 / 光球圣诞树渲染
-src/girl.js                小女孩 Canvas 2D 分层纸偶与动作
+src/girl.js                小女孩 Canvas 2D 骨骼 IK 纸偶、表情与动作
 src/audio.js + melody.js   铃声合成与 51 音旋律
 src/gestures.js            摄像头、MediaPipe 与手势分类
 src/main.js                导演时间线、运镜、UI 交互
 src/style.css              所有界面样式
 assets/fonts/              Cormorant Garamond、Great Vibes（本地 woff2）
-assets/character/          新角色的五张透明分层图（来自用户提供的蓝发兽耳少女立绘）
+assets/character/          新角色的 11 张透明分层图（来自用户提供的蓝发兽耳少女立绘）
 vendor/mediapipe/          MediaPipe Tasks Vision 0.10.18
 vendor/models/             hand_landmarker.task
 scripts/serve.mjs          零依赖本地静态服务器
@@ -172,7 +172,7 @@ docs/inspiration/          早期的造型灵感图（已被新角色替换，�
 ## 致谢与素材说明
 
 - **代码、文案和全部动画**：为本礼物专门编写。圣诞树的光点造型、青蓝螺旋星轨与“正面金色花体字”的构图参考了用户提供的灵感截图，但渲染代码与图形是独立的。
-- **开场小女孩立绘**：使用用户提供的蓝灰发黑金制服兽耳角色设定图；原图已经白底全身、比例正常，项目直接从原像素抠出透明背景并拆成五层纸偶，保留完整耳尖、发饰、制服与长靴，未对角色重新绘制或更改长相。较早的兔耳女孩灵感图仍留在 `docs/inspiration/`，但已不参与当前页面。人物立绘版权归原权利人所有，不随项目代码的 MIT 许可一并授权。
+- **开场小女孩立绘**：使用用户提供的蓝灰发黑金制服兽耳角色设定图；原图已经白底全身、比例正常，项目直接从原像素抠出透明背景并拆成 11 张带重叠边的可动部件（躯干、六段腿、四段臂），保留完整耳尖、发饰、制服与长靴，未对角色重新绘制或更改长相。她的表情是运行时叠加在原画面上的眨眼、嘴形、腮红，不会替换角色设定。较早的兔耳女孩灵感图仍留在 `docs/inspiration/`，但已不参与当前页面。人物立绘版权归原权利人所有，不随项目代码的 MIT 许可一并授权。
 - **字体**：Cormorant Garamond 与 Great Vibes，均为 SIL Open Font License 1.1，许可证随字体放在 `assets/fonts/`。
 - **手势识别**：[MediaPipe Tasks Vision](https://developers.google.com/mediapipe/solutions/vision/hand_landmarker) 0.10.18 / Hand Landmarker 模型，Apache License 2.0；文件、WASM 和许可证均在本仓库 `vendor/` 内。
 - **自动化测试夹具**：`tests/fixtures/open.mjpeg` 由 MediaPipe 官方样例 `woman_hands.jpg` 生成，`fist.mjpeg` 来自 Pexels 照片 6028572（kaboompics），`pan.mjpeg` 由 `open.mjpeg` 的清晰帧平移生成以验证移动手掌连续控视角。它们只在测试中模拟摄像头帧，不属于线上页面；来源与许可见 [tests/README.md](tests/README.md)。

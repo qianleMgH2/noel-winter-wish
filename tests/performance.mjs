@@ -81,13 +81,18 @@ try {
       const stats = await measureFrames(page);
       console.log(`  ${scenario.name}: ${stats.fps.toFixed(1)} fps, worst frame ${stats.worst.toFixed(1)} ms, ${stats.slowFrames}/${stats.frames} frames >34ms, ${(stats.canvasPixels / 1e6).toFixed(2)} Mpx canvas, ${(stats.resources / 1024 / 1024).toFixed(1)} MB loaded`);
       check(stats.fps >= scenario.minFps, `Smooth tree animation: ${stats.fps.toFixed(1)} fps ≥ ${scenario.minFps} fps`);
-      // Drive the real offline-hand gesture callback until MediaPipe/demo has
-      // pushed the tree into its full-screen stardust scatter, then measure the
-      // extra cost of the ~3,500 glowing particles. The demo holds a fist for
-      // 2.4 seconds, so the sample starts once the cloud is open and finishes
-      // before the demo transitions back to an open palm.
-      await page.evaluate(() => window.__NOEL__.gesture.startDemo());
-      await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.86 && window.__NOEL__.snapshot.gestureType === 'fist', null, { timeout: 15000 });
+      // Drive the real offline-hand gesture callback until its fist has pushed
+      // the tree into the full-screen stardust scatter. Stop the demo clock at
+      // that point so the 4× CPU-throttled measurement cannot race the demo's
+      // next timed gesture while it measures the extra stardust motes.
+      await page.evaluate(() => {
+        const gesture = window.__NOEL__.gesture;
+        gesture.startDemo();
+        cancelAnimationFrame(gesture.raf);
+        gesture.raf = 0;
+        gesture._emitGesture('fist', { x: 0.5, y: 0.5 }, null);
+      });
+      await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.86 && window.__NOEL__.snapshot.gestureType === 'fist', null, { timeout: 8000 });
       const scatter = await measureFrames(page, 1500);
       console.log(`  ${scenario.name} — full-screen stardust: ${scatter.fps.toFixed(1)} fps, worst frame ${scatter.worst.toFixed(1)} ms, ${scatter.slowFrames}/${scatter.frames} frames >34ms, bloom ${scatter.minBloom.toFixed(2)}–${scatter.bloom.toFixed(2)}, ${scatter.stardustCount} stardust motes`);
       check(scatter.fps >= scenario.scatterMinFps, `Full-screen stardust keeps moving: ${scatter.fps.toFixed(1)} fps ≥ ${scenario.scatterMinFps} fps`);

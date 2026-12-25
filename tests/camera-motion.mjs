@@ -80,7 +80,13 @@ try {
   check(samples.every((s) => s.gesture === 'open' || s.gesture === 'none'), 'The moving open palm is never misclassified as a fist or an ambiguous move');
   check(range(x) > 0.08 && range(y) > 0.07, 'The tracked hand point itself moves horizontally and vertically');
   check(range(yaw) > 0.4 && Math.max(...yaw) > 0.2 && Math.min(...yaw) < -0.2, 'Moving the palm left/right steers the view through both sides with no snap-back');
-  check(range(pitch) > 0.15 && Math.max(...pitch) > 0.45 && Math.min(...pitch) < 0.25, 'Raising and lowering the same palm tilts the view down and up continuously');
+  // Palm steering is relative, so the starting orbit angle (and whether the
+  // view crosses zero on a particular run) varies with the first tracked frame.
+  // Assert sustained movement in BOTH directions instead of an absolute pitch.
+  const pitchSteps = open.slice(1).map((sample, i) => sample.pitch - open[i].pitch);
+  const pitchUps = pitchSteps.filter((delta) => delta > 0.02).length;
+  const pitchDowns = pitchSteps.filter((delta) => delta < -0.02).length;
+  check(range(pitch) > 0.25 && pitchUps >= 2 && pitchDowns >= 2, `Raising and lowering the same palm tilts the view continuously in both directions (${pitchUps} up, ${pitchDowns} down steps)`);
   check(Math.min(...open.map((s) => s.bloom)) < -0.84, 'The open palm keeps gathering the tree inward while it steers the camera');
   await page.screenshot({ path: resolve(SHOTS, '20-camera-hand-motion.png') });
   await page.click('#camClose');

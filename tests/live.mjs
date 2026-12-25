@@ -79,14 +79,22 @@ try {
         width: image.naturalWidth,
         height: image.naturalHeight,
       })),
+      expression: (() => {
+        const pose = girl._poseAt(9.4, 9.4);
+        return { smile: pose.face.smile, blush: pose.face.blush, mouthOpen: pose.face.mouthOpen };
+      })(),
     };
   });
   check(
     liveRig.canvas
       && !liveRig.legacySvg
-      && liveRig.images.length === 5
+      && liveRig.images.length === 11
       && liveRig.images.every((image) => image.local && image.width === 800 && image.height === 1040),
-    'The live opening now serves the supplied blue-haired character as five local transparent layers',
+    'The live opening serves the supplied blue-haired character as eleven local articulated layers',
+  );
+  check(
+    liveRig.expression.smile > 0.7 && liveRig.expression.blush > 0.35,
+    'The deployed IK performance also brightens her expression during the star arc',
   );
 
   await page.click('#startBtn');
