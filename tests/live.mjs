@@ -68,6 +68,27 @@ try {
     'The deployed page copy contains no sign-off or mention of a signature',
   );
 
+  const liveRig = await page.evaluate(() => {
+    const girl = window.__NOEL__.girl;
+    return {
+      canvas: Boolean(document.querySelector('#girlCanvas')),
+      legacySvg: Boolean(document.querySelector('#girlSvg')),
+      images: Object.entries(girl.images).map(([name, image]) => ({
+        name,
+        local: image.src.includes('/assets/character/'),
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+      })),
+    };
+  });
+  check(
+    liveRig.canvas
+      && !liveRig.legacySvg
+      && liveRig.images.length === 5
+      && liveRig.images.every((image) => image.local && image.width === 800 && image.height === 1040),
+    'The live opening now serves the supplied blue-haired character as five local transparent layers',
+  );
+
   await page.click('#startBtn');
   await waitForTree(page, 32000);
   check((await snap(page)).treeReady, 'The complete snowy opening reaches the finished 1680-point tree on the live site');
