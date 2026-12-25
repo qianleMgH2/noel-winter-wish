@@ -174,6 +174,8 @@ try {
       gesture: app.snapshot.gestureType,
       bloom: app.snapshot.bloom,
       status: document.querySelector('#camStatus').textContent.trim(),
+      footer: document.querySelector('.cam-foot').innerText.replace(/\s+/g, ' ').trim(),
+      anchorField: Object.hasOwn(app.snapshot, 'gestureAnchor'),
       videoLive: video.srcObject instanceof MediaStream && video.srcObject.getVideoTracks().length > 0 && !video.paused,
       errorHidden: document.querySelector('#camError').hidden,
     };
@@ -181,6 +183,7 @@ try {
   console.log('  camera:', JSON.stringify({ ...camera, fps: Number(camera.fps).toFixed(1) }));
   check(camera.errorHidden && camera.videoLive, 'HTTPS on GitHub Pages opens the fake webcam and plays a live stream');
   check(camera.overlayLit > 10 && camera.gesture === 'open' && /张开/.test(camera.status), 'The deployed MediaPipe model recognises an open palm and paints the skeleton');
+  check(camera.anchorField && /上下左右移动手掌.*转视角/.test(camera.footer), 'The deployed build includes any-pose continuous steering and its updated on-card instruction');
   check(camera.bloom > 0.36, 'The recognised open palm visibly blooms the tree on the live site');
   await page.screenshot({ path: resolve(SHOTS, '19-live-pages-camera.png') });
 
