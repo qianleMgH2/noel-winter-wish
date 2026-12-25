@@ -1,19 +1,21 @@
 # 自动化测试
 
-所有测试都在真实 Chromium 内核中运行，使用本机已安装的 Chrome（或 Edge），不需要另外下载 Playwright 浏览器。先在项目根目录运行：
+页面、摄像头与性能测试都在真实 Chromium 内核中运行，使用本机已安装的 Chrome（或 Edge），不需要另外下载 Playwright 浏览器；手势分类与防抖测试是纯 Node 逻辑测试。先在项目根目录运行：
 
 ```powershell
 npm install
 npm run test:all
 ```
 
-`test:all` 串行跑五组，约需 2–3 分钟。也可以单独执行：
+`test:all` 串行跑七组，约需 3 分钟。也可以单独执行：
 
 | 命令 | 覆盖内容 | 产物 |
 | --- | --- | --- |
+| `npm run test:gestures` | [gesture-core.mjs](gesture-core.mjs)：用合成的 21 点手部数据验证张开 / 握拳 / 指向 / 双指分类、5 帧多数防抖、单帧抖动不误触、镜像方向与平滑位置 | 控制台断言（不需要浏览器） |
 | `npm test` / `npm run test` | [smoke.mjs](smoke.mjs)：封面、开场 12 个关键帧、光球从螺旋到成树、点铃、拖动运镜、重播、全程无报错 / 无外部请求 | `docs/screenshots/01-cover.png` 到 `17-replay.png` 等 19 张分镜图 |
-| `npm run test:ui` | [interactions.mjs](interactions.mjs)：逐音检查 51 个《Jingle Bells》音高、铃声次数循环、上下限旋转、手势窗口焦点 / 关闭、无权限降级、手势演示、照片只在本地预览 | 控制台断言 |
+| `npm run test:ui` | [interactions.mjs](interactions.mjs)：逐音检查 51 个《Jingle Bells》音高、铃声次数循环、上下限旋转、手势窗口焦点 / 关闭、无权限降级、手势演示；向真实控制回调喂入张开 / 指向 / 握拳手掌，断言三种手势都能连续左右与上下运镜且聚散同时生效；照片只在本地预览 | 控制台断言、`docs/screenshots/16-gesture-demo-fist-steer.png` |
 | `npm run test:camera` | [camera-real.mjs](camera-real.mjs)：用假摄像头播放真人手掌画面，加载真实 MediaPipe Hand Landmarker；检查张开 / 握拳分类、骨架绘制、树的状态变化与默认值收回 | `docs/screenshots/16-camera-real-open.png`、`17-camera-real-fist.png`、`16-gesture-demo-fist.png` |
+| `npm run test:camera:motion` | [camera-motion.mjs](camera-motion.mjs)：播放一只真实移动的手掌（向右、抬起、回中并循环），逐帧检查 MediaPipe 跟踪、左右 / 上下连续转视角、视角不回弹与聚散同时生效 | `docs/screenshots/20-camera-hand-motion.png` |
 | `npm run test:responsive` | [responsive.mjs](responsive.mjs)：320×568、360×640、390×844、430×932、1440×960 五种视口 × 封面 / 树 / 摄像头卡片；检查裁切、横向溢出、按钮触碰尺寸；权限拒绝正常显示 | `docs/screenshots/responsive/` 下 15 张图 |
 | `npm run test:perf` | [performance.mjs](performance.mjs)：真实无头 Chrome 在 390×844、2× DPR 下跑 4 秒 FPS 统计；另做 4× CPU 节流下的“卡死兜底” | 控制台统计 |
 | `npm run test:live` | [live.mjs](live.mjs)：直接打开已部署的 GitHub Pages 线上地址，重新验证资源加载、开场成树、三次铃声与真实 MediaPipe 手势；默认地址见脚本，可用 `LIVE_URL` 覆盖 | `docs/screenshots/18-live-pages-tree.png`、`19-live-pages-camera.png` |
@@ -26,7 +28,8 @@ npm run test:all
 
 - `fixtures/open.mjpeg`：MediaPipe 官方手部样例 `woman_hands.jpg` 的前 6 秒 / 8fps 循环，640×480。
 - `fixtures/fist.mjpeg`：握拳的人手局部裁剪，640×480，由 Pexels 图片 6028572 制作。原图作者 [kaboompics](https://www.pexels.com/photo/a-woman-in-white-long-sleeve-shirt-looking-angry-while-having-a-phone-call-6028572/)，按 [Pexels License](https://www.pexels.com/license/) 可用于测试；图片本身只作为测试输入，不参与线上页面。
-- 夹具目录只保留这两段很小的循环视频；原始来源大图不随项目分发。
+- `fixtures/pan.mjpeg`：由 `open.mjpeg` 的清晰帧平移、上移生成的 7.2 秒 / 10fps 移动手掌循环，用来验证“手在动时”的视角控制；生成脚本是 [tools/make-pan-fixture.py](tools/make-pan-fixture.py)。
+- 夹具目录只保留这三段循环视频；原始来源大图不随项目分发。
 - 测试假摄像头的参数是：`--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>.mjpeg --use-fake-ui-for-media-stream`，只在无头测试浏览器里使用。
 
 如果测试失败并提示找不到 Chrome/Edge，可以把环境变量 `CHROME_PATH` 设成浏览器的可执行文件路径，例如：

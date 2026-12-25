@@ -745,19 +745,20 @@ export class SceneRenderer {
 
   particlePosition(p, state, time) {
     const bloom = state.bloom;
-    const rScale = 1 + bloom * 0.3 * p.spread;
+    const rScale = 1 + bloom * (0.34 + 0.10 * p.spread);
     let x = p.x * rScale;
     let z = p.z * rScale;
-    let y = p.y * (1 - 0.055 * bloom);
+    let y = p.y * (1 - 0.085 * bloom);
     if (bloom > 0) {
-      const wobble = bloom * 0.034 * p.spread;
+      const wobble = bloom * 0.065 * p.spread;
       x += Math.cos(p.phase) * wobble;
       z += Math.sin(p.phase) * wobble;
-      y += Math.sin(time * 1.8 + p.phase) * 0.012 * bloom;
+      y += Math.sin(time * 2.1 + p.phase) * 0.026 * bloom;
     } else if (bloom < 0) {
       const pull = -bloom;
-      x += Math.cos(p.phase) * 0.012 * pull;
-      z += Math.sin(p.phase) * 0.012 * pull;
+      const swirl = pull * 0.035 * p.spread;
+      x += Math.cos(p.phase) * swirl;
+      z += Math.sin(p.phase) * swirl;
     }
     return { x, y, z };
   }
@@ -772,6 +773,7 @@ export class SceneRenderer {
     const cosPitch = Math.cos(viewPitch);
     const sinPitch = Math.sin(viewPitch);
     const sprites = this.sprites;
+    const energy = 1 + 0.26 * Math.abs(bloom);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < points.length; i += 1) {
@@ -779,19 +781,20 @@ export class SceneRenderer {
       // This runs for 1,680 points on every frame. Keeping the rotation
       // inline (rather than allocating position + projection objects per
       // point) makes a noticeable difference on older phones.
-      const rScale = 1 + bloom * 0.3 * p.spread;
+      const rScale = 1 + bloom * (0.34 + 0.10 * p.spread);
       let x = p.x * rScale;
       let z = p.z * rScale;
-      let y = p.y * (1 - 0.055 * bloom);
+      let y = p.y * (1 - 0.085 * bloom);
       if (bloom > 0) {
-        const wobble = bloom * 0.034 * p.spread;
+        const wobble = bloom * 0.065 * p.spread;
         x += Math.cos(p.phase) * wobble;
         z += Math.sin(p.phase) * wobble;
-        y += Math.sin(time * 1.8 + p.phase) * 0.012 * bloom;
+        y += Math.sin(time * 2.1 + p.phase) * 0.026 * bloom;
       } else if (bloom < 0) {
         const pull = -bloom;
-        x += Math.cos(p.phase) * 0.012 * pull;
-        z += Math.sin(p.phase) * 0.012 * pull;
+        const swirl = pull * 0.035 * p.spread;
+        x += Math.cos(p.phase) * swirl;
+        z += Math.sin(p.phase) * swirl;
       }
       const x1 = x * cosYaw + z * sinYaw;
       const z1 = -x * sinYaw + z * cosYaw;
@@ -802,9 +805,9 @@ export class SceneRenderer {
       const qy = cy + y2 * treeScale * depth;
       const twinkle = 0.82 + 0.18 * Math.sin(time * p.twinkle + p.phase);
       const depthAlpha = 0.72 + 0.28 * clamp((depth - 0.72) / 0.46, 0, 1);
-      const alpha = p.alpha * twinkle * depthAlpha * treeReveal;
+      const alpha = p.alpha * twinkle * depthAlpha * treeReveal * (0.94 + 0.16 * Math.abs(bloom));
       const breathe = 1 + 0.07 * Math.sin(time * p.twinkle * 0.73 + p.phase);
-      const diameter = p.size * depth * breathe * 4.85;
+      const diameter = p.size * depth * breathe * 4.85 * energy;
       if (alpha <= 0.002) continue;
       ctx.globalAlpha = alpha > 1 ? 1 : alpha;
       ctx.drawImage(sprites[p.color], qx - diameter / 2, qy - diameter / 2, diameter, diameter);
@@ -814,21 +817,22 @@ export class SceneRenderer {
 
   drawDust(ctx, time, state, alpha = 1) {
     const { cx, cy, treeScale } = this.layout;
+    const bloom = state.bloom;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.tree.dust) {
       const angle = time * p.drift * 0.22 + p.phase;
       const wobbleX = Math.cos(angle) * 0.035;
       const wobbleZ = Math.sin(angle) * 0.035;
-      const x = (p.x + wobbleX) * (1 + state.bloom * 0.2);
-      const z = (p.z + wobbleZ) * (1 + state.bloom * 0.2);
-      const y = p.y + Math.sin(time * p.drift + p.phase) * 0.035;
+      const x = (p.x + wobbleX) * (1 + bloom * 0.48);
+      const z = (p.z + wobbleZ) * (1 + bloom * 0.48);
+      const y = p.y * (1 - 0.075 * bloom) + Math.sin(time * p.drift + p.phase) * 0.035;
       const q = this.projectWorld(x, y, z, state.viewYaw, state.viewPitch);
       const twinkle = 0.56 + 0.44 * Math.sin(time * p.twinkle + p.phase);
-      this.drawGlow(ctx, p.color, q.x, q.y, p.size * q.depth * 5.5, p.alpha * twinkle * alpha);
+      this.drawGlow(ctx, p.color, q.x, q.y, p.size * q.depth * 5.5 * (1 + 0.2 * Math.abs(bloom)), p.alpha * twinkle * alpha * (1 + 0.24 * Math.abs(bloom)));
     }
     // A very soft breath of cyan behind the tree; it makes the points feel lit.
-    this.drawGlow(ctx, 'cyan', cx, cy + treeScale * 0.12, treeScale * 2.05, 0.055 * alpha);
+    this.drawGlow(ctx, 'cyan', cx, cy + treeScale * 0.12, treeScale * 2.05 * (1 + 0.2 * bloom), 0.055 * alpha * (1 + 0.9 * Math.max(0, bloom)));
     ctx.restore();
   }
 
@@ -840,7 +844,8 @@ export class SceneRenderer {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const bloom = state.bloom;
-    const rScale = 1 + bloom * 0.26;
+    const rScale = 1 + bloom * 0.38;
+    const energy = 1 + 0.26 * Math.abs(bloom);
     const { cx, cy, treeScale } = this.layout;
     const { viewYaw, viewPitch } = state;
     const cosYaw = Math.cos(viewYaw);
@@ -858,9 +863,9 @@ export class SceneRenderer {
       const p = ribbon[i];
       let x = p.x * rScale;
       let z = p.z * rScale;
-      let y = p.y * (1 - 0.055 * bloom);
+      let y = p.y * (1 - 0.085 * bloom);
       if (bloom > 0) {
-        const wobble = 0.05 * bloom * Math.sin(p.s * 21 + time * 0.8);
+        const wobble = 0.08 * bloom * Math.sin(p.s * 21 + time * 0.8);
         x += wobble * Math.cos(p.s * 19);
         z += wobble * Math.sin(p.s * 19);
       }
@@ -897,8 +902,8 @@ export class SceneRenderer {
         ctx.moveTo(segments[i], segments[i + 1]);
         ctx.lineTo(segments[i + 2], segments[i + 3]);
       }
-      ctx.strokeStyle = `rgba(93,206,255,${(0.022 + strength * 0.045) * alpha})`;
-      ctx.lineWidth = 7 + strength * 4;
+      ctx.strokeStyle = `rgba(93,206,255,${Math.min(1, (0.022 + strength * 0.045) * alpha * energy)})`;
+      ctx.lineWidth = (7 + strength * 4) * (0.94 + 0.14 * Math.abs(bloom));
       ctx.stroke();
     }
     // Crisp icy filament.
@@ -911,8 +916,8 @@ export class SceneRenderer {
         ctx.moveTo(segments[i], segments[i + 1]);
         ctx.lineTo(segments[i + 2], segments[i + 3]);
       }
-      ctx.strokeStyle = `rgba(174,236,255,${(0.16 + strength * 0.56) * alpha})`;
-      ctx.lineWidth = 0.72 + strength * 1.12;
+      ctx.strokeStyle = `rgba(174,236,255,${Math.min(1, (0.16 + strength * 0.56) * alpha * energy)})`;
+      ctx.lineWidth = (0.72 + strength * 1.12) * (0.94 + 0.14 * Math.abs(bloom));
       ctx.stroke();
     }
     // Bright flecks, as if frost were sliding down the ribbon.
@@ -921,9 +926,9 @@ export class SceneRenderer {
       // Project just the flecks again; they are only a small subset.
       let x = p.x * rScale;
       let z = p.z * rScale;
-      let y = p.y * (1 - 0.055 * bloom);
+      let y = p.y * (1 - 0.085 * bloom);
       if (bloom > 0) {
-        const wobble = 0.05 * bloom * Math.sin(p.s * 21 + time * 0.8);
+        const wobble = 0.08 * bloom * Math.sin(p.s * 21 + time * 0.8);
         x += wobble * Math.cos(p.s * 19);
         z += wobble * Math.sin(p.s * 19);
       }
@@ -936,7 +941,7 @@ export class SceneRenderer {
       const py = cy + y2 * treeScale * depth;
       const twinkle = 0.55 + 0.45 * Math.sin(time * 2.7 + i * 1.91);
       const frontness = smoothstep(0.88, 1.05, depth);
-      this.drawGlow(ctx, 'white', px, py, (5 + frontness * 6) * twinkle, (0.25 + frontness * 0.5) * alpha);
+      this.drawGlow(ctx, 'white', px, py, (5 + frontness * 6) * twinkle * energy, Math.min(1, (0.25 + frontness * 0.5) * alpha * energy));
     }
     ctx.restore();
   }
@@ -944,7 +949,7 @@ export class SceneRenderer {
   drawStar(ctx, time, state) {
     const reveal = state.starReveal;
     if (reveal <= 0.002) return;
-    const starY = -1.075 * (1 - 0.055 * state.bloom) - 0.03;
+    const starY = -1.075 * (1 - 0.085 * state.bloom) - 0.03;
     const q = this.projectWorld(0, starY, 0, state.viewYaw, state.viewPitch);
     const appear = easeOutBack(clamp(reveal, 0, 1), 1.5);
     const baseRadius = Math.max(20, this.layout.treeScale * 0.118);

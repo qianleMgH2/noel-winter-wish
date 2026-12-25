@@ -25,7 +25,7 @@ const server = await startServer();
 try {
   for (const scenario of [
     { clip: clips.open, gesture: 'open', target: 1, label: /张开|绽放/, shot: '16-camera-real-open.png', bloomOrder: 'gt' },
-    { clip: clips.fist, gesture: 'fist', target: -0.58, label: /握紧|聚合/, shot: '17-camera-real-fist.png', bloomOrder: 'lt' },
+    { clip: clips.fist, gesture: 'fist', target: -1, label: /握紧|聚合/, shot: '17-camera-real-fist.png', bloomOrder: 'lt' },
   ]) {
     console.log(`\n[real webcam → MediaPipe → tree] ${scenario.gesture}`);
     const browser = await launchBrowser([
@@ -124,11 +124,11 @@ try {
       check(detected.card.left >= detected.greet.right - 1 && !detected.cardOverflow, 'The live camera card and the greeting remain cleanly separated');
 
       if (scenario.bloomOrder === 'gt') {
-        await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.36, null, { timeout: 6000, polling: 24 });
-        check((await snap(page)).bloom > 0.36, 'An open palm visibly blooms the Christmas tree outward');
+        await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.84, null, { timeout: 6000, polling: 24 });
+        check((await snap(page)).bloom > 0.84, 'An open palm visibly blooms the Christmas tree outward');
       } else {
-        await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < -0.22, null, { timeout: 6000, polling: 24 });
-        check((await snap(page)).bloom < -0.22, 'A closed fist visibly gathers the Christmas tree inward');
+        await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < -0.84, null, { timeout: 6000, polling: 24 });
+        check((await snap(page)).bloom < -0.84, 'A closed fist visibly gathers the Christmas tree inward');
       }
       await page.screenshot({ path: resolve(SHOTS, scenario.shot) });
       await page.click('#camClose');

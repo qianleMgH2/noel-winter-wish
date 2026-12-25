@@ -391,6 +391,9 @@ const orbit = {
   pitch: HOME_PITCH,
   velYaw: 0,
   velPitch: 0,
+  handActive: false,
+  handX: 0.5,
+  handY: 0.5,
 };
 
 function resetOrbit(immediate = false) {
@@ -405,6 +408,7 @@ function resetOrbit(immediate = false) {
     targetPitch: HOME_PITCH,
     velYaw: 0,
     velPitch: 0,
+    handActive: false,
   });
   if (immediate) {
     orbit.yaw = 0;
@@ -418,40 +422,68 @@ function clampOrbit(yaw, pitch) {
   return [clamp(yaw, -1.24, 1.24), clamp(pitch, -0.4, 0.74)];
 }
 
-function updateOrbit(dt, time) {
-  const movingHand = handModel.detected && gestureType === 'move' && handModel.point;
+/**
+ * Convert palm travel into camera travel. Any recognized hand shape can
+ * steer: open palm while blooming, a fist while gathering, or pointing.
+ * Using frame-to-frame movement (rather than absolute hand position) means
+ * the view stays where you left it, follows smoothly while you swipe, and
+ * never snaps back when you relax or lower your hand.
+ */
+function steerOrbitFromGesture(point) {
+  if (!point || mode !== 'tree' || orbit.pointing) {
+    orbit.handActive = false;
+    return;
+  }
+  if (!orbit.handActive) {
+    orbit.handActive = true;
+    orbit.handX = point.x;
+    orbit.handY = point.y;
+    return;
+  }
+  const dx = point.x - orbit.handX;
+  const dy = point.y - orbit.handY;
+  orbit.handX = point.x;
+  orbit.handY = point.y;
+  const travel = Math.abs(dx) + Math.abs(dy);
+  if (travel < 0.0012) return;
 
+  // A comfortable horizontal sweep across a quarter of the camera frame
+  // turns roughly 60 degrees; vertical travel uses a slightly gentler gain
+  // because the pitch range is shorter.
+  const [nextYaw, nextPitch] = clampOrbit(
+    orbit.targetYaw + dx * 4.8,
+    orbit.targetPitch - dy * 3.4,
+  );
+  orbit.targetYaw = nextYaw;
+  orbit.targetPitch = nextPitch;
+  orbit.baseYaw = nextYaw;
+  orbit.basePitch = nextPitch;
+  orbit.velYaw = 0;
+  orbit.velPitch = 0;
+  if (travel > 0.006) orbit.userOrbited = true;
+}
+
+function updateOrbit(dt, time) {
   if (!orbit.pointing) {
-    if (movingHand) {
-      const [y, p] = clampOrbit(
-        orbit.baseYaw + (handModel.point.x - 0.5) * 2.25,
-        orbit.basePitch + (0.5 - handModel.point.y) * 0.74,
-      );
-      orbit.targetYaw = y;
-      orbit.targetPitch = p;
-      orbit.velYaw *= 0.5;
-      orbit.velPitch *= 0.5;
+    const speed = Math.hypot(orbit.velYaw, orbit.velPitch);
+    if (speed > 0.004) {
+      const [by, bp] = clampOrbit(orbit.baseYaw + orbit.velYaw * dt, orbit.basePitch + orbit.velPitch * dt);
+      orbit.baseYaw = by;
+      orbit.basePitch = bp;
+      orbit.targetYaw = by;
+      orbit.targetPitch = bp;
+      const decay = Math.exp(-dt * 3.9);
+      orbit.velYaw *= decay;
+      orbit.velPitch *= decay;
     } else {
-      const speed = Math.hypot(orbit.velYaw, orbit.velPitch);
-      if (speed > 0.004) {
-        const [by, bp] = clampOrbit(orbit.baseYaw + orbit.velYaw * dt, orbit.basePitch + orbit.velPitch * dt);
-        orbit.baseYaw = by;
-        orbit.basePitch = bp;
-        orbit.targetYaw = by;
-        orbit.targetPitch = bp;
-        const decay = Math.exp(-dt * 3.9);
-        orbit.velYaw *= decay;
-        orbit.velPitch *= decay;
+      orbit.velYaw = 0;
+      orbit.velPitch = 0;
+      if (!orbit.userOrbited) {
+        orbit.targetYaw = orbit.baseYaw + Math.sin(time * 0.17) * 0.13;
+        orbit.targetPitch = orbit.basePitch + Math.sin(time * 0.115) * 0.018;
       } else {
-        orbit.velYaw = 0;
-        orbit.velPitch = 0;
-        if (!orbit.userOrbited) {
-          orbit.targetYaw = orbit.baseYaw + Math.sin(time * 0.17) * 0.13;
-          orbit.targetPitch = orbit.basePitch + Math.sin(time * 0.115) * 0.018;
-        } else {
-          orbit.targetYaw = orbit.baseYaw;
-          orbit.targetPitch = orbit.basePitch;
-        }
+        orbit.targetYaw = orbit.baseYaw;
+        orbit.targetPitch = orbit.basePitch;
       }
     }
   }
@@ -472,7 +504,7 @@ let bloomTarget = 0;
 function updateBloom(dt) {
   if (mode !== 'tree') bloomTarget = 0;
   else if (gestureType === 'open') bloomTarget = 1;
-  else if (gestureType === 'fist') bloomTarget = -0.58;
+  else if (gestureType === 'fist') bloomTarget = -1;
   else bloomTarget = 0;
 
   bloom += (bloomTarget - bloom) * (1 - Math.exp(-dt * 5.2));
@@ -630,6 +662,7 @@ stage.addEventListener('pointerdown', (event) => {
   orbit.basePitch = orbit.targetPitch;
   orbit.velYaw = 0;
   orbit.velPitch = 0;
+  orbit.handActive = false;
   try {
     stage.setPointerCapture(event.pointerId);
   } catch {
@@ -782,6 +815,8 @@ const gesture = new GestureController({
   },
   onGesture({ type, icon, label, point, info }) {
     gestureType = type || 'none';
+    if (point && gestureType !== 'none') steerOrbitFromGesture(point);
+    else orbit.handActive = false;
     handModel = {
       detected: Boolean(point),
       point: point ? { x: point.x, y: point.y } : null,
@@ -808,6 +843,7 @@ const gesture = new GestureController({
     camStage.classList.remove('ready', 'demo');
     camRetry.disabled = false;
     gestureType = 'none';
+    orbit.handActive = false;
     handModel = { detected: false, point: null, type: 'none' };
     stage.dataset.gesture = 'none';
   },
@@ -1113,6 +1149,8 @@ if (new URLSearchParams(window.location.search).has('debug')) {
         pitch: orbit.pitch,
         targetYaw: orbit.targetYaw,
         targetPitch: orbit.targetPitch,
+        gestureAnchor: orbit.handActive,
+        gesturePoint: handModel.point ? { x: Number(handModel.point.x.toFixed(3)), y: Number(handModel.point.y.toFixed(3)) } : null,
         userOrbited: orbit.userOrbited,
         clickIndex: audio.clickIndex,
         totalDings: audio.totalDings,
@@ -1140,5 +1178,12 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     scene,
     girl,
     gesture,
+    resetView() {
+      orbit.velYaw = 0;
+      orbit.velPitch = 0;
+      orbit.userOrbited = false;
+      orbit.handActive = false;
+      resetOrbit(true);
+    },
   };
 }

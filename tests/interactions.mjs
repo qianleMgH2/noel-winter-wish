@@ -209,10 +209,10 @@ try {
   check((await snap(page)).bloom > 0.35, 'The tree visibly begins to spread open');
   await page.waitForFunction(() => {
     const snapshot = window.__NOEL__.snapshot;
-    return snapshot.gestureType === 'fist' && snapshot.bloomTarget === -0.58;
+    return snapshot.gestureType === 'fist' && snapshot.bloomTarget === -1;
   }, null, { timeout: 9000, polling: 24 });
   const fistDemo = await snap(page);
-  check(fistDemo.bloomTarget === -0.58, 'Closed-fist state asks the star tree to gather tightly');
+  check(fistDemo.bloomTarget === -1, 'Closed-fist state asks the star tree to gather tightly');
   check(/握紧|聚合/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the current hand state');
   await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist.png') });
   await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < 0, null, { timeout: 5000, polling: 24 });
@@ -234,6 +234,72 @@ try {
   await page.waitForTimeout(160);
   const closed = await snap(page);
   check(closed.gestureType === 'none' && closed.bloomTarget === 0, 'Closing the camera window stops gesture influence and the tree settles');
+
+  // Feed the same real-control callback with deterministic hand shapes. This
+  // checks the complete control policy without depending on webcam timing.
+  await page.evaluate(() => {
+    window.__mkHand = (kind, x, y) => {
+      const extended = kind === 'open' ? [true, true, true, true]
+        : kind === 'point' ? [true, false, false, false]
+          : [false, false, false, false];
+      const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+      lm[0] = { x: 0.5, y: 0.9, z: 0 };
+      lm[1] = { x: 0.43, y: 0.82, z: 0 }; lm[2] = { x: 0.36, y: 0.77, z: 0 };
+      lm[3] = { x: 0.31, y: 0.72, z: 0 }; lm[4] = { x: 0.27, y: 0.69, z: 0 };
+      [[5, 6, 7, 8, 0.36, 0.63], [9, 10, 11, 12, 0.46, 0.6], [13, 14, 15, 16, 0.55, 0.61], [17, 18, 19, 20, 0.64, 0.65]]
+        .forEach(([mcp, pip, dip, tip, bx, by], i) => {
+          lm[mcp] = { x: bx, y: by, z: 0 };
+          lm[pip] = { x: bx - 0.004, y: by - 0.085, z: 0 };
+          lm[dip] = { x: bx - 0.003, y: by - (extended[i] ? 0.13 : 0.035), z: 0 };
+          lm[tip] = { x: bx - 0.002, y: by - (extended[i] ? 0.19 : -0.055), z: 0 };
+        });
+      return lm.map((p) => ({ x: p.x + x - 0.5, y: p.y + y - 0.5, z: p.z }));
+    };
+    window.__feedHand = (kind, x, y) => {
+      const gesture = window.__NOEL__.gesture;
+      gesture.overlay.width = 0;
+      return gesture.feed(window.__mkHand(kind, x, y), performance.now());
+    };
+  });
+  const feedHand = (kind, x, y, frames = 1) => page.evaluate(({ kind, x, y, frames }) => {
+    for (let i = 0; i < frames; i++) window.__feedHand(kind, x, y);
+    return window.__NOEL__.snapshot;
+  }, { kind, x, y, frames });
+
+  console.log('\n[3b] Any hand shape steers continuously in both axes');
+  await page.evaluate(() => window.__NOEL__.resetView());
+  await feedHand('open', 0.5, 0.5, 4);
+  const openAtRest = await feedHand('open', 0.5, 0.5, 1);
+  const openRight = await feedHand('open', 0.28, 0.5, 4);
+  // The bloom target follows the pose on the next animation frame.
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === 1, null, { timeout: 2000, polling: 20 });
+  const openSettled = await snap(page);
+  check(openRight.gestureType === 'open' && openSettled.bloomTarget === 1, 'An open palm stays open while its position changes');
+  check(openRight.targetYaw > openAtRest.targetYaw + 0.2, 'Sliding an open palm sideways rotates the camera without needing a special pose');
+  const openUp = await feedHand('open', 0.28, 0.30, 4);
+  check(openUp.targetPitch > openRight.targetPitch + 0.15, 'Sliding the palm upward tilts the camera higher as well');
+  check(openRight.userOrbited && openUp.gestureAnchor, 'Gesture steering marks the view as user-directed and remembers the anchor');
+
+  await feedHand('point', 0.5, 0.5, 3);
+  const pointingAtRest = await feedHand('point', 0.5, 0.5, 1);
+  const pointingLeft = await feedHand('point', 0.72, 0.5, 4);
+  // bloomTarget is updated by the app's animation loop, so let one frame run
+  // instead of asserting against the previous pose's value synchronously.
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === 0, null, { timeout: 2000, polling: 20 });
+  const pointingSettled = await snap(page);
+  check(pointingLeft.gestureType === 'move' && pointingSettled.bloomTarget === 0, 'A pointing finger can steer and keeps the tree at its resting shape');
+  check(pointingLeft.targetYaw < pointingAtRest.targetYaw - 0.2, 'A pointing finger steers the camera in the opposite direction when moved back');
+
+  await feedHand('fist', 0.72, 0.5, 4);
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === -1, null, { timeout: 2000, polling: 20 });
+  const fistAtRest = await feedHand('fist', 0.72, 0.5, 1);
+  const fistRight = await feedHand('fist', 0.52, 0.5, 3);
+  check(fistRight.gestureType === 'fist' && fistRight.bloomTarget === -1, 'A fist keeps gathering the tree while moving');
+  check(fistRight.targetYaw > fistAtRest.targetYaw + 0.12, 'Moving a fist also rotates the camera at the same time');
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist-steer.png') });
+  await page.evaluate(() => window.__NOEL__.gesture.close());
+  await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'none');
 
   console.log('\n[4] Private family-photo slot (local only)');
   await page.click('#photoBtn');

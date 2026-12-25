@@ -33,7 +33,7 @@ const FINGER_CHAINS = [
 const GESTURE_COPY = {
   open: { icon: '✋', label: '张开手掌 · 星光散开' },
   fist: { icon: '✊', label: '握紧拳头 · 星光聚合' },
-  move: { icon: '✦', label: '手掌移动 · 环绕视角' },
+  move: { icon: '👋', label: '上下左右移动手掌 · 转视角' },
   none: { icon: '✦', label: '等待你的手势' },
 };
 
@@ -87,12 +87,18 @@ export function classifyHand(lm) {
   const fingers = {};
   let extended = 0;
   const cosines = [];
+  const extensions = [];
   for (const [name, mcp, pip, tip] of FINGER_CHAINS) {
     const info = fingerExtension(lm, mcp, pip, tip);
     fingers[name] = info;
     cosines.push(info.cos);
+    extensions.push(info.extension);
     if (info.extended) extended++;
   }
+  // 0 = all four fingers curled, 1 = all four straight. A pointing index
+  // finger has enough openness that it must not be mistaken for a fist.
+  // This lets people steer with whichever comfortable hand shape they use.
+  const openness = extensions.reduce((sum, value) => sum + value, 0) / extensions.length;
 
   // 拇指：伸展时拇指尖远离小指根部；握拳时会横贴在食指/中指旁。
   const thumbReach = distance(lm[4], lm[17]) / palmSize;
@@ -100,10 +106,10 @@ export function classifyHand(lm) {
   const thumb = thumbReach > 1.42 && thumbMiddleGap > 0.72;
 
   let gesture = 'move';
-  if (extended >= 4 || (extended === 3 && thumb)) gesture = 'open';
-  else if (extended <= 1) gesture = 'fist';
-  // 四指握起但拇指意外伸开，多半是过渡帧，不直接判成张开。
-  if (extended === 3 && !thumb) gesture = 'move';
+  if (extended >= 3) gesture = 'open';
+  else if (extended === 0 && openness < 0.22) gesture = 'fist';
+  // One finger, two fingers or a half-curled hand are all "move": a pointing
+  // finger must never make the tree snap shut.
 
   return {
     gesture,
@@ -112,6 +118,8 @@ export function classifyHand(lm) {
     fingers,
     metrics: {
       cosines: cosines.map((c) => Number(c.toFixed(3))),
+      extensions: extensions.map((value) => Number(value.toFixed(3))),
+      openness: Number(openness.toFixed(3)),
       thumbReach: Number(thumbReach.toFixed(3)),
       thumbMiddleGap: Number(thumbMiddleGap.toFixed(3)),
       palmSize: Number(palmSize.toFixed(4)),
@@ -220,6 +228,7 @@ export class GestureController {
     this.stableGesture = 'none';
     this.candidate = 'none';
     this.candidateCount = 0;
+    this.gestureHistory = [];
     this.noHandCount = 0;
     this.smoothPoint = null;
     this.lastDebugAt = 0;
@@ -297,6 +306,7 @@ export class GestureController {
       this.stableGesture = 'none';
       this.candidate = 'none';
       this.candidateCount = 0;
+      this.gestureHistory = [];
       this.noHandCount = 0;
       this.smoothPoint = null;
       this.card.classList.add('live');
@@ -327,6 +337,8 @@ export class GestureController {
     this.raf = 0;
     this._releaseStream();
     this.lastVideoTime = -1;
+    this.gestureHistory = [];
+    this.smoothPoint = null;
     this._clearOverlay();
     this.card.classList.remove('live', 'error');
     this.stage.classList.remove('ready', 'demo');
@@ -464,6 +476,7 @@ export class GestureController {
       this.rawGesture = 'none';
       this.candidate = 'none';
       this.candidateCount = 0;
+      this.gestureHistory = [];
       this.smoothPoint = null;
       this._clearOverlay();
       if (this.noHandCount >= 2 && this.stableGesture !== 'none') {
@@ -510,21 +523,30 @@ export class GestureController {
   /** 分类结果做短时稳定处理，再以平滑后的手掌中心驱动视角。 */
   _processGesture(raw, center, info, landmarks) {
     this.rawGesture = raw;
-    if (raw === this.candidate) this.candidateCount++;
-    else {
-      this.candidate = raw;
-      this.candidateCount = 1;
-    }
-    if (this.candidateCount >= 3) {
-      if (this.stableGesture !== this.candidate) {
-        this.stableGesture = this.candidate;
+    // A 5-frame majority ignores the single-frame wobble real webcams show
+    // between an open palm and a relaxed hand. A genuinely new pose still
+    // wins in 3 frames (about 100 ms at 30 fps).
+    this.gestureHistory.push(raw);
+    if (this.gestureHistory.length > 5) this.gestureHistory.shift();
+    if (this.gestureHistory.length >= 3) {
+      let dominant = this.stableGesture;
+      let best = 0;
+      for (const gesture of ['open', 'fist', 'move']) {
+        const count = this.gestureHistory.filter((value) => value === gesture).length;
+        if (count > best) {
+          best = count;
+          dominant = gesture;
+        }
       }
+      if (best >= 3 && dominant !== this.stableGesture) this.stableGesture = dominant;
     }
+    this.candidate = raw;
+    this.candidateCount = this.gestureHistory.filter((value) => value === raw).length;
 
     // 第三张图上让主屏先稳定一小会儿，避免手掌刚伸出时树立刻突然散开。
     const sm = this.smoothPoint;
     const rawPoint = { x: 1 - center.x, y: center.y };
-    const point = sm ? { x: lerp(sm.x, rawPoint.x, 0.32), y: lerp(sm.y, rawPoint.y, 0.32) } : rawPoint;
+    const point = sm ? { x: lerp(sm.x, rawPoint.x, 0.42), y: lerp(sm.y, rawPoint.y, 0.42) } : rawPoint;
     this.smoothPoint = point;
     this._emitGesture(this.stableGesture, point, { ...info, raw: this.rawGesture, landmarks });
   }
@@ -573,6 +595,7 @@ export class GestureController {
       this.rawGesture = 'none';
       this.candidate = 'none';
       this.candidateCount = 0;
+      this.gestureHistory = [];
       this.stableGesture = 'none';
       this.smoothPoint = null;
       this._emitGesture('none', null, null);
@@ -601,6 +624,7 @@ export class GestureController {
       `GESTURE  ${this.rawGesture} → stable ${this.stableGesture}`,
       `FINGERS  ${flags}  thumb:${info.thumb ? '1' : '0'}`,
       `PIP cos  ${cos}`,
+      `OPEN     ${info.metrics.openness} · extensions ${info.metrics.extensions.join(' / ')}`,
       `THUMB    reach ${info.metrics.thumbReach} · gap ${info.metrics.thumbMiddleGap}`,
       `HAND     x ${point.x.toFixed(2)} · y ${point.y.toFixed(2)} · ~${Math.round(this.fps)} fps`,
     ].join('\n'));
