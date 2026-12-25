@@ -15,7 +15,7 @@
 
 | 时间 | 画面 | 你可能会注意到的细节 |
 | --- | --- | --- |
-| 00:00–00:05 | 黑蓝雪夜，白色雪花从顶端随机飘落；屏幕下沿压着约 2cm 厚的积雪 | 雪地有起伏的雪坡、脚印、冷蓝阴影和雪粒；小女孩从左下角“悄悄”走到正中央，**正常头身比例**的原创造型，兔耳、雪花发饰和蓝披风保留了参考图的神韵 |
+| 00:00–00:05 | 黑蓝雪夜，白色雪花从顶端随机飘落；屏幕下沿压着约 2cm 厚的积雪 | 雪地有起伏的雪坡、脚印、冷蓝阴影和雪粒；蓝灰长发、黑金制服的兽耳少女从左下角“悄悄”走到正中央，保留原立绘的长腿与 **自然头身比例**，步伐、摆臂和发梢都跟着轻轻晃动 |
 | 00:05–00:07 | 她弯腰拾起雪球，抬手掷向屏幕 | 雪球从她手中飞到镜头前，在屏幕中央“啪”地炸开；**整块屏幕像蒙上一层雪**，成簇雪花失重般向下滑落 |
 | 00:07–00:11 | 她抬起**左手**，从右向左画出一道弧线 | 指尖一路留下会闪烁的四角星和冰蓝星屑；轨迹画完后停留约 1 秒，再整体柔和消散，不遮挡接下来的树 |
 | 00:11–00:17 | 镜头从地面往上抬升，一束青色光球从左下角**螺旋向右上**飞升 | 螺旋光带一边上升一边散成光点，光点被“吸”成一棵**点阵构成的立体圣诞树**；树顶是一颗暖金色五角星，树身缠绕明亮的青蓝螺旋星轨，树的正面朝向屏幕 |
@@ -82,7 +82,7 @@ npm run dev
 - **改开场旁白**：在 [src/main.js](src/main.js) 的 `CAPTIONS` 表里；每条都有中英双语。
 - **换树的高、颜色、点数**：在 [src/main.js](src/main.js) 创建 `new NoelScene(...)` 的配置里；颜色在 [src/config.js](src/config.js) 和 `scene.js` 的 `PALETTES`。
 - **改铃声旋律**：打开 [src/melody.js](src/melody.js)。每个音符写成 `[MIDI 音高, 八分音符个数]`，例如 C4 是 60。默认是《Jingle Bells》的完整一小节；不需要改音频文件。
-- **替换照片以外的素材**：小女孩是 [src/girl.js](src/girl.js) 里的可动 SVG 骨骼（行走、弯腰、投掷、抬左手）；背景和所有星点都是 Canvas 2D 现场画的，没有视频、没有 GIF。
+- **替换照片以外的素材**：小女孩是 [src/girl.js](src/girl.js) 里的 Canvas 2D 分层纸偶（头身上身、左右腿、双手臂五张透明 PNG，来自 `assets/character/`）；行走、弯腰、拾雪、投掷、抬左手画弧都由分层旋转与位移完成。背景和所有星点都是 Canvas 2D 现场画的，没有视频、没有 GIF。
 
 改完再跑一遍测试（见 [tests/README.md](tests/README.md)），然后把改动推到 `main`，GitHub Pages 会自动更新。
 
@@ -143,7 +143,7 @@ npm run dev
 | 部分 | 做法 |
 | --- | --- |
 | 雪景与光球圣诞树 | Canvas 2D + 自写透视投影；约 1.6k 粒树点、环绕丝带、辉光/景深/拖尾在桌面 2× DPR 上实时渲染 |
-| 小女孩 | 分层 SVG 骨骼动画：走路摆臂、屈膝弯腰、投掷、左手画弧、星尘杖；用自然协调的头身比例，不用“大头娃娃”式夸张比例 |
+| 小女孩 | Canvas 2D 分层纸偶动画：五张透明 PNG 由 DOMMatrix 驱动，走路摆臂、屈膝弯腰、拾雪、投掷、左手画弧并带星尘杖；手臂划过脸前时自动退到身后，既保持原图长相也保证表情始终清楚 |
 | 铃音 | Web Audio API 实时合成：基频 + 多个分音、指数包络、轻微立体声；没有 MP3 |
 | 手势 | 本地 MediaPipe Hand Landmarker（21 landmarks）+ 自写手势分类、移动映射、平滑和降级演示 |
 | 适配 | 320×568 到 430×932 手机竖屏与桌面窄舞台；`prefers-reduced-motion` 自动降雪量；所有按钮有键盘焦点样式 |
@@ -154,24 +154,25 @@ npm run dev
 ```text
 index.html                 页面结构与文案
 src/scene.js               雪夜 / 星尘 / 光球圣诞树渲染
-src/girl.js                小女孩 SVG 骨骼
+src/girl.js                小女孩 Canvas 2D 分层纸偶与动作
 src/audio.js + melody.js   铃声合成与 51 音旋律
 src/gestures.js            摄像头、MediaPipe 与手势分类
 src/main.js                导演时间线、运镜、UI 交互
 src/style.css              所有界面样式
 assets/fonts/              Cormorant Garamond、Great Vibes（本地 woff2）
+assets/character/          新角色的五张透明分层图（来自用户提供的蓝发兽耳少女立绘）
 vendor/mediapipe/          MediaPipe Tasks Vision 0.10.18
 vendor/models/             hand_landmarker.task
 scripts/serve.mjs          零依赖本地静态服务器
 tests/                     冒烟 / 交互 / 真实手势 / 响应式 / 性能测试
 docs/screenshots/          真实浏览器生成的分镜与视口截图
-docs/inspiration/          用户提供的造型灵感图（不参与页面运行）
+docs/inspiration/          早期的造型灵感图（已被新角色替换，不参与页面运行）
 ```
 
 ## 致谢与素材说明
 
-- **代码、文案、原创矢量小女孩和全部动画**：为本礼物专门编写。圣诞树的光点造型、青蓝螺旋星轨与“正面金色花体字”的构图参考了用户提供的灵感截图，但渲染代码与图形是独立的。
-- **小女孩造型灵感**：用户提供的冬日兔耳女孩插画（仅作设计参考，保存在 [docs/inspiration/reference-winter-girl.jpg](docs/inspiration/reference-winter-girl.jpg)，页面运行时不加载）。角色使用正常头身比例重新绘制，没有把原图直接抠图或作为一个背景方块移动。
+- **代码、文案和全部动画**：为本礼物专门编写。圣诞树的光点造型、青蓝螺旋星轨与“正面金色花体字”的构图参考了用户提供的灵感截图，但渲染代码与图形是独立的。
+- **开场小女孩立绘**：使用用户提供的蓝灰发黑金制服兽耳角色设定图；原图已经白底全身、比例正常，项目直接从原像素抠出透明背景并拆成五层纸偶，保留完整耳尖、发饰、制服与长靴，未对角色重新绘制或更改长相。较早的兔耳女孩灵感图仍留在 `docs/inspiration/`，但已不参与当前页面。人物立绘版权归原权利人所有，不随项目代码的 MIT 许可一并授权。
 - **字体**：Cormorant Garamond 与 Great Vibes，均为 SIL Open Font License 1.1，许可证随字体放在 `assets/fonts/`。
 - **手势识别**：[MediaPipe Tasks Vision](https://developers.google.com/mediapipe/solutions/vision/hand_landmarker) 0.10.18 / Hand Landmarker 模型，Apache License 2.0；文件、WASM 和许可证均在本仓库 `vendor/` 内。
 - **自动化测试夹具**：`tests/fixtures/open.mjpeg` 由 MediaPipe 官方样例 `woman_hands.jpg` 生成，`fist.mjpeg` 来自 Pexels 照片 6028572（kaboompics），`pan.mjpeg` 由 `open.mjpeg` 的清晰帧平移生成以验证移动手掌连续控视角。它们只在测试中模拟摄像头帧，不属于线上页面；来源与许可见 [tests/README.md](tests/README.md)。

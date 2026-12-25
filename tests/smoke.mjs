@@ -57,27 +57,37 @@ try {
       left: rect.left, right: rect.right, width: rect.width, height: rect.height,
       opacity: Number(g.layer.style.opacity), visibility: g.layer.style.visibility,
       handBall: g.el.handBall?.style.opacity, wand: g.el.wand?.style.opacity,
+      legacyRig: Boolean(document.querySelector('#girlSvg')),
+      assets: Object.fromEntries(Object.entries(g.images).map(([name, image]) => [
+        name, { src: image.src, width: image.naturalWidth, height: image.naturalHeight },
+      ])),
     };
   });
   check(walk.opacity > 0.7 && walk.visibility === 'visible', 'The girl is visible during her quiet entrance');
   check(walk.left + walk.width / 2 < 178, 'She starts left of center and walks toward the middle');
   check(walk.height / walk.width > 1.25 && walk.height / walk.width < 2.6, 'Character proportions are an elegant stylized figure, not a bobblehead');
+  check(!walk.legacyRig, 'The opening now uses the supplied blue-haired character instead of the retired SVG girl');
+  check(
+    Object.keys(walk.assets).length === 5
+      && Object.values(walk.assets).every((asset) => asset.src.includes('/assets/character/') && asset.width === 800 && asset.height === 1040),
+    'All five original-pixel character layers load from the local character asset folder',
+  );
   await page.screenshot({ path: resolve(SHOTS, '02-girl-walks-in.png') });
 
   await waitIntroTime(page, 4.34);
   const bend = await page.evaluate(() => {
     const g = window.__NOEL__.girl;
     const rect = g.layer.getBoundingClientRect();
-    const transform = g.el.rig.getAttribute('transform') || '';
-    const translate = transform.match(/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/);
+    const pose = g._framePose || {};
     return {
       center: rect.left + rect.width / 2,
-      rigY: translate ? Number(translate[2]) : 0,
+      bend: Number(pose.crouch) || 0,
+      upper: Number(pose.upper) || 0,
       handBall: g.el.handBall?.style.opacity,
     };
   });
   check(Math.abs(bend.center - 195) < 12, 'She reaches the center of the portrait stage');
-  check(bend.rigY > 6, 'She visibly bends down toward the snow');
+  check(bend.bend > 6 && bend.upper > 6, 'She visibly bends down toward the snow');
   await page.screenshot({ path: resolve(SHOTS, '03-bends-for-snow.png') });
 
   await waitIntroTime(page, 5.31);
