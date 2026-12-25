@@ -27,16 +27,21 @@ try {
   check(rig.loaded && rig.local && rig.canvas.join('x') === '800x1040', 'Every layer is a local 800×1040 original-pixel PNG on the 2× backing canvas');
   check(!rig.legacy && rig.oldParts.length === 0, 'The retired SVG and rigid whole-limb layers are completely gone');
 
-  console.log('\n[2] IK walk, deep bend and throw poses');
+  console.log('\n[2] Seam-free walk, bow, and throw poses');
   const poses = await page.evaluate(() => {
     const g = window.__NOEL__.girl;
     const read = (t) => {
       const pose = g._poseAt(t, t);
       const matrices = g._matrices(pose);
       return {
-        phase: pose.phase, upper: pose.upper, crouch: pose.crouch, bend: pose.bend,
+        phase: pose.phase, upper: pose.upper, bend: pose.bend,
+        rigidLegs: pose.rigidLegs === true,
+        legRotation: Math.max(Math.abs(pose.legLeft.rot || 0), Math.abs(pose.legRight.rot || 0)),
         legLift: Math.max(Math.abs(pose.legLeft.y - 446.201), Math.abs(pose.legRight.y - 447.321)),
-        kneeLeft: { x: matrices.legL.elbow.x, y: matrices.legL.elbow.y },
+        closedBody: Boolean(pose.bodyMatrix)
+          && ['legLThigh', 'legLShin', 'legLFoot', 'legRThigh', 'legRShin', 'legRFoot']
+            .every((key) => ['a', 'b', 'c', 'd', 'e', 'f']
+              .every((part) => Math.abs(matrices[key][part] - matrices.upperBase[part]) < 1e-7)),
         pickHand: matrices.pickHandWorld,
         handPick: pose.handPick, handMagic: pose.handMagic,
         face: { ...pose.face }, wand: pose.wandVisible, inHand: pose.inHand,
@@ -53,9 +58,15 @@ try {
     }
     return { clearPath, blinkFrames, walk: read(2.0), bend: read(4.85), windup: read(5.58), release: read(6.04), raise: read(7.6), bloom: read(9.4), hold: read(10.4), lower: read(11.5), rest: read(12.6) };
   });
-  check(poses.walk.phase === 'walk' && poses.walk.legLift > 2, 'The walk alternates lifted, IK-bent legs instead of translating rigid cutouts');
-  check(Math.abs(poses.bend.crouch - 78) < 12 && poses.bend.upper < -42 && poses.bend.bend > 0.78, 'The pickup bends knees and torso together (crouch≈78, torso≈-55°)');
-  check(Math.hypot(poses.bend.pickHand.x - poses.bend.handPick.x, poses.bend.pickHand.y - poses.bend.handPick.y) < 1.2, 'Two-bone IK lands the right palm exactly on the snowball target');
+  check(
+    poses.walk.phase === 'walk' && poses.walk.rigidLegs && poses.walk.legRotation > 0.8 && poses.walk.legLift > 0.01,
+    'The walk swings each whole unbroken leg with a lifted step — knees stay seamlessly joined instead of exposing cut-out seams',
+  );
+  check(
+    poses.bend.bend > 0.98 && poses.bend.closedBody,
+    'The bow gently folds the whole intact body as one matrix — hips, shorts, knees and boots stay joined with zero gaps',
+  );
+  check(Math.hypot(poses.bend.pickHand.x - poses.bend.handPick.x, poses.bend.pickHand.y - poses.bend.handPick.y) < 1.2, 'The right palm lands exactly on the snowball resting on its snow drift');
   check(poses.bend.face.mouthOpen > 0.25 && poses.bend.face.smile < 0.2, 'Her face concentrates and opens her mouth as she reaches down');
   check(poses.windup.phase === 'windup' && poses.windup.handPick.y < 185 && poses.windup.face.mouthOpen > 0.06, 'The wind-up lifts the snowball overhead with a focused, preparatory face');
   check(poses.release.phase === 'release' && poses.release.handPick.y < 360 && poses.release.face.mouthOpen > 0.45, 'The release follows through cleanly with an open, effortful expression');
@@ -70,7 +81,7 @@ try {
 
   console.log('\n[3] Delivered animation is clean');
   assertClean(net, 'character test');
-  check(true, 'No page errors, console errors, warnings, or external requests during the IK performance');
+  check(true, 'No page errors, console errors, warnings, or external requests during the character performance');
   console.log('\nCharacter animation test passed');
 } finally {
   await context.close();

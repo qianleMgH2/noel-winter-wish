@@ -63,8 +63,10 @@ try {
       legacyRig: Boolean(document.querySelector('#girlSvg')),
       phase: pose.phase,
       stride: pose.legLeft && pose.legRight
-        ? Math.abs(pose.legLeft.y - 446.201) + Math.abs(pose.legRight.y - 447.321) + Math.abs(pose.legLeft.x - 164.974)
+        ? Math.abs(pose.legLeft.x - 173.38) + Math.abs(pose.legRight.x - 219.895)
         : 0,
+      rigidLegs: pose.rigidLegs === true,
+      legRotation: Math.abs(pose.legLeft?.rot || 0) + Math.abs(pose.legRight?.rot || 0),
       legCount: Object.keys(g.images).filter((name) => /^leg[LR]/.test(name)).length,
       armCount: Object.keys(g.images).filter((name) => /^arm(Pick|Magic)/.test(name)).length,
       assets: Object.fromEntries(Object.entries(g.images).map(([name, image]) => [
@@ -81,17 +83,27 @@ try {
       && Object.values(walk.assets).every((asset) => asset.src.includes('/assets/character/') && asset.width === 800 && asset.height === 1040),
     'All eleven original-pixel character layers load from the local character asset folder',
   );
-  check(walk.phase === 'walk' && walk.stride > 0.5, 'Her knees and ankles articulate through an IK walk instead of sliding as rigid legs');
+  check(
+    walk.phase === 'walk' && walk.rigidLegs && walk.stride > 2 && walk.legRotation > 0.1,
+    'Her unbroken legs swing naturally as whole pieces, with a velocity-matched stride and no exposed knee seams',
+  );
   await page.screenshot({ path: resolve(SHOTS, '02-girl-walks-in.png') });
 
-  await waitIntroTime(page, 4.34);
+  await waitIntroTime(page, 4.84);
   const bend = await page.evaluate(() => {
     const g = window.__NOEL__.girl;
     const rect = g.layer.getBoundingClientRect();
     const pose = g._framePose || {};
     return {
       center: rect.left + rect.width / 2,
-      bend: Number(pose.crouch) || 0,
+      bend: Number(pose.bend) || 0,
+      hasBodyMatrix: Boolean(pose.bodyMatrix),
+      closedBody: (() => {
+        const matrices = g._matrices(pose);
+        return ['legLThigh', 'legLShin', 'legLFoot', 'legRThigh', 'legRShin', 'legRFoot']
+          .every((key) => ['a', 'b', 'c', 'd', 'e', 'f']
+            .every((part) => Math.abs(matrices[key][part] - matrices.upperBase[part]) < 1e-7));
+      })(),
       upper: Number(pose.upper) || 0,
       phase: pose.phase,
       mouthOpen: Number(pose.face?.mouthOpen) || 0,
@@ -99,7 +111,10 @@ try {
     };
   });
   check(Math.abs(bend.center - 195) < 12, 'She reaches the center of the portrait stage');
-  check(bend.bend > 25 && bend.upper < -20 && bend.phase === 'bend', 'She crouches at the knees and folds her torso deeply toward the snow');
+  check(
+    bend.bend > 0.92 && bend.hasBodyMatrix && bend.closedBody && bend.phase === 'bend',
+    'She bows low toward the snow as one continuous, seam-free body — nothing pulls away from her shorts or knees',
+  );
   check(bend.mouthOpen > 0.12, 'Her concentrated expression changes while she reaches for the snowball');
   await page.screenshot({ path: resolve(SHOTS, '03-bends-for-snow.png') });
 

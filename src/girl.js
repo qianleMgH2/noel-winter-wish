@@ -14,11 +14,12 @@ function easeInOutSine(t) {
   return -(Math.cos(Math.PI * clamp(t, 0, 1)) - 1) / 2;
 }
 
-/* The supplied blue-haired character is kept pixel-faithful.  Every limb was
- * split at the elbow / knee / ankle with a small shared overlap, and the
- * neutral cut-out keeps all hidden seams aligned.  Canvas solves two-bone IK
- * for both arms and both legs; no layer is stretched or redrawn.  Coordinates
- * below are in a 400 × 520 rig space backed by an 800 × 1040 canvas. */
+/* The supplied blue-haired character is kept pixel-faithful.  The artwork is
+ * split into layered, rounded-joint pieces.  To keep every cut edge sealed,
+ * the walk swings each whole leg from the hip and the bow applies one shared
+ * affine matrix to the complete figure.  Both arms use two-bone IK for the
+ * reach, throw, and wand pose.  Coordinates below are in a 400 × 520 rig
+ * space backed by an 800 × 1040 canvas. */
 const VIEW = Object.freeze({
   w: 400,
   h: 520,
@@ -28,14 +29,14 @@ const VIEW = Object.freeze({
   hipRight: [220.455, 303.296],
   shoulderPick: [164.414, 185.609],
   shoulderMagic: [223.257, 185.609],
-  elbowPick: [145.36, 260.704],
+  elbowPick: [148.162, 260.704],
   handPick: [136.393, 320.108],
   elbowMagic: [241.751, 264.067],
   handMagic: [243.992, 320.108],
-  kneeLeft: [165.535, 374.468],
-  ankleLeft: [164.974, 446.201],
-  kneeRight: [214.29, 374.468],
-  ankleRight: [215.411, 447.321],
+  kneeLeft: [174.501, 374.468],
+  ankleLeft: [173.38, 446.201],
+  kneeRight: [214.851, 374.468],
+  ankleRight: [219.895, 447.321],
   ballRadius: 8.4,
   wandLength: 45,
 });
@@ -56,17 +57,17 @@ const PART_URLS = Object.freeze({
 
 // Tight alpha bounds of the 800 × 1040 PNGs (backing-store pixels).
 const INK_BOX = Object.freeze({
-  upper: [302, 127, 482, 620],
-  legLThigh: [303, 606, 379, 780],
-  legLShin: [326, 719, 375, 919],
-  legLFoot: [296, 867, 371, 990],
-  legRThigh: [380, 606, 463, 780],
-  legRShin: [400, 719, 465, 921],
-  legRFoot: [397, 870, 461, 1000],
-  armPickUpper: [263, 350, 340, 545],
-  armPickFore: [259, 499, 319, 648],
-  armMagicUpper: [429, 340, 530, 557],
-  armMagicFore: [436, 501, 530, 659],
+  upper: [302, 127, 482, 621],
+  legLThigh: [301, 605, 381, 779],
+  legLShin: [326, 720, 374, 919],
+  legLFoot: [296, 867, 371, 991],
+  legRThigh: [379, 605, 465, 781],
+  legRShin: [402, 718, 465, 923],
+  legRFoot: [396, 867, 462, 1001],
+  armPickUpper: [269, 349, 341, 553],
+  armPickFore: [259, 491, 320, 649],
+  armMagicUpper: [428, 339, 528, 563],
+  armMagicFore: [441, 494, 530, 660],
 });
 
 const BASE = new DOMMatrix([2, 0, 0, 2, 0, 0]);
@@ -90,11 +91,22 @@ const LEG_LEFT = Object.freeze([length(VIEW.hipLeft, VIEW.kneeLeft), length(VIEW
 const LEG_RIGHT = Object.freeze([length(VIEW.hipRight, VIEW.kneeRight), length(VIEW.kneeRight, VIEW.ankleRight)]);
 const REST_PICK_VEC = Object.freeze([VIEW.handPick[0] - VIEW.shoulderPick[0], VIEW.handPick[1] - VIEW.shoulderPick[1]]);
 const REST_MAGIC_VEC = Object.freeze([VIEW.handMagic[0] - VIEW.shoulderMagic[0], VIEW.handMagic[1] - VIEW.shoulderMagic[1]]);
-const BEND_BALL = Object.freeze({ x: 154, y: 490 });
+const BEND_BALL = Object.freeze({ x: 154, y: 426 });
 const WIND_TARGET = Object.freeze({ x: 94, y: 122 });
 const WIND_CONTROL = Object.freeze({ x: 80, y: 150 });
 const FOLLOW_TARGET = Object.freeze({ x: 96, y: 258 });
-const WALK_RATE = 7.45;
+const WALK_RATE = 6.3;
+// A bow is one continuous affine bend of the whole intact figure.  Nothing is
+// hinged away from her waist or shorts, so the art can never open a seam.
+const BOW = Object.freeze({
+  anchorX: 200,
+  anchorY: VIEW.footY,
+  dx: 10,
+  sx: 0.95,
+  sy: 0.68,
+  rot: -18,
+  shearDeg: 10,
+});
 
 // 2-bone solve.  `bend` = +1 / -1 simply selects which side of the root→target
 // line the elbow or knee sits on.  Targets beyond reach are clamped smoothly.
@@ -214,7 +226,7 @@ export class GirlController {
 
     const ground = this.el.groundBall;
     if (ground) {
-      this.ballBase = [154, 497];
+      this.ballBase = [154, 426];
       const diameter = (VIEW.ballRadius * 2 + 4) * this.scale;
       ground.style.width = `${diameter}px`;
       ground.style.height = `${diameter}px`;
@@ -261,12 +273,21 @@ export class GirlController {
   groundBallBasePoint() {
     return {
       x: (this.ballBase?.[0] ?? 154) * this.scale,
-      y: (this.ballBase?.[1] ?? 497) * this.scale,
+      y: (this.ballBase?.[1] ?? 426) * this.scale,
     };
   }
 
   _upperMatrix(pose) {
     return compose(T(pose.rigX, pose.crouch), R_AT(pose.upper, VIEW.hip[0], VIEW.hip[1]));
+  }
+
+  _bowMatrix(b) {
+    return new DOMMatrix()
+      .translate(BOW.anchorX + BOW.dx * b, BOW.anchorY)
+      .rotate(BOW.rot * b)
+      .skewX(BOW.shearDeg * b)
+      .scale(lerp(1, BOW.sx, b), lerp(1, BOW.sy, b))
+      .translate(-BOW.anchorX, -BOW.anchorY);
   }
 
   /** One deterministic, frame-accurate pose for time t (seconds since start). */
@@ -280,10 +301,13 @@ export class GirlController {
       phase: 'rest',
       bend: 0,
       walkAmp: 0,
+      bodyMatrix: null,
+      rigidLegs: false,
       legLeft: { x: VIEW.ankleLeft[0], y: VIEW.ankleLeft[1], foot: 0 },
       legRight: { x: VIEW.ankleRight[0], y: VIEW.ankleRight[1], foot: 0 },
       handPick: null,
-      pickBend: 1,
+      // Keep the throwing elbow outside her silhouette on the viewer's left.
+      pickBend: -1,
       handMagic: null,
       magicBend: 1,
       inHand: false,
@@ -308,36 +332,54 @@ export class GirlController {
       const phase = Math.max(0, t - TL.WALK_START) * WALK_RATE;
       const p = clamp((t - TL.WALK_START) / (TL.WALK_END - TL.WALK_START), 0, 1);
       const amp = smoothstep(0, 0.12, p) * (1 - smoothstep(0.84, 1, p));
-      const stride = 11.0 * amp;
-      const lift = 10.5 * amp;
-      const toe = 8.5 * amp;
+      // Match stride length to the horizontal velocity of the entrance so
+      // planted boots stay planted in the snow instead of moonwalking.
+      const velocity = (this.walkX(t + 0.016) - this.walkX(t - 0.016)) / 0.032;
+      const stride = clamp(velocity / this.scale * (Math.PI / (2 * WALK_RATE)), 0, 20) * amp;
+      const lift = 8.5 * amp;
       const cycL = phase;
       const cycR = phase + Math.PI;
       const sinL = Math.sin(cycL);
       const sinR = Math.sin(cycR);
-      const liftL = Math.max(0, -sinL) ** 1.15;
-      const liftR = Math.max(0, -sinR) ** 1.15;
-      pose.legLeft = { x: VIEW.ankleLeft[0] + Math.cos(cycL) * stride, y: VIEW.ankleLeft[1] - liftL * lift, foot: liftL * toe };
-      pose.legRight = { x: VIEW.ankleRight[0] + Math.cos(cycR) * stride, y: VIEW.ankleRight[1] - liftR * lift, foot: liftR * toe };
-      pose.rigX = Math.sin(phase) * 1.45 * amp;
-      pose.crouch = (5.25 + 1.4 * Math.cos(phase * 2)) * amp;
-      pose.upper = lerp(baseBreathe, 1.35 + Math.sin(phase) * 1.05, amp);
+      const liftL = Math.max(0, -sinL) ** 1.35 * lift;
+      const liftR = Math.max(0, -sinR) ** 1.35 * lift;
+      const rad = Math.PI / 180;
+      const legAngle = (hip, ankle, dxOffset) => (
+        Math.atan2(ankle[1] - hip[1], ankle[0] - hip[0] + dxOffset)
+        - Math.atan2(ankle[1] - hip[1], ankle[0] - hip[0])
+      ) / rad;
+      const stepL = Math.cos(cycL) * stride;
+      const stepR = Math.cos(cycR) * stride;
+      pose.legLeft = {
+        x: VIEW.ankleLeft[0] + stepL, y: VIEW.ankleLeft[1] - liftL,
+        foot: 0, rot: legAngle(VIEW.hipLeft, VIEW.ankleLeft, stepL), lift: liftL,
+      };
+      pose.legRight = {
+        x: VIEW.ankleRight[0] + stepR, y: VIEW.ankleRight[1] - liftR,
+        foot: 0, rot: legAngle(VIEW.hipRight, VIEW.ankleRight, stepR), lift: liftR,
+      };
+      // One rigid matrix per whole leg keeps every knee seam perfectly closed.
+      pose.rigidLegs = true;
+      pose.rigX = Math.sin(phase) * 1.15 * amp;
+      pose.crouch = (0.65 + 0.55 * Math.cos(phase * 2)) * amp;
+      pose.upper = lerp(baseBreathe, 0.75 + Math.sin(phase) * 0.65, amp);
       pose.walkAmp = amp;
       pose.phase = 'walk';
       walk = { amp, phase };
     }
 
-    // ── 2. Bend at the knees, shift weight, and reach for the snowball ───────
+    // ── 2. Bow as one continuous figure and reach for the snowball ───────────
     if (t >= TL.BEND_START && t <= TL.PICK_END) {
       const bendUp = smoothstep(TL.BEND_START, TL.BEND_END, t);
       const bendDown = 1 - smoothstep(TL.BEND_END + 0.035, TL.PICK_END, t);
       const b = bendUp * bendDown;
       pose.bend = b;
-      pose.rigX += 38 * b;
-      pose.crouch += 78 * b;
-      pose.upper = lerp(baseBreathe, -64, b);
-      pose.legLeft.x -= 5.5 * b;
-      pose.legRight.x += 4.5 * b;
+      pose.bodyMatrix = compose(
+        T(pose.rigX, pose.crouch),
+        R_AT(pose.upper, VIEW.hip[0], VIEW.hip[1]),
+        this._bowMatrix(b),
+      );
+      pose.shadowX = VIEW.hip[0] + pose.rigX + BOW.dx * b;
       pose.phase = b > 0.035 ? 'bend' : pose.phase;
       pose.face.smile = lerp(pose.face.smile, 0.08, b);
       pose.face.mouthOpen = Math.max(pose.face.mouthOpen, 0.32 * b);
@@ -425,11 +467,18 @@ export class GirlController {
     }
 
     // Shoulders after all torso motion has been applied.
-    const upperBase = this._upperMatrix(pose);
+    const upperBase = pose.bodyMatrix ?? this._upperMatrix(pose);
     const SwP = pointOf(upperBase, VIEW.shoulderPick);
     const SwM = pointOf(upperBase, VIEW.shoulderMagic);
-    const restPick = { x: SwP.x + REST_PICK_VEC[0], y: SwP.y + REST_PICK_VEC[1] };
-    const restMagic = { x: SwM.x + REST_MAGIC_VEC[0], y: SwM.y + REST_MAGIC_VEC[1] };
+    // While bowing, both arms should hang under gravity from the shoulders
+    // that moved with the bow.  Rotating the relaxed arm targets with the
+    // torso made her free arm stick out sideways like a mannequin.
+    const restPick = pose.bodyMatrix
+      ? pointOf(pose.bodyMatrix, VIEW.handPick)
+      : { x: SwP.x + REST_PICK_VEC[0], y: SwP.y + REST_PICK_VEC[1] };
+    const restMagic = pose.bodyMatrix
+      ? { x: SwM.x + 1.5, y: SwM.y + 134.2 }
+      : { x: SwM.x + REST_MAGIC_VEC[0], y: SwM.y + REST_MAGIC_VEC[1] };
 
     pose.handPick = { ...restPick };
     pose.handMagic = { ...restMagic };
@@ -448,8 +497,8 @@ export class GirlController {
     // Bend: the right palm reaches the little snowball as the torso bows.
     if (pose.bend > 0.0001) {
       pose.handPick = mix(restPick, BEND_BALL, bendReach);
-      pose.handMagic.x += 18 * pose.bend;
-      pose.handMagic.y -= 9 * pose.bend;
+      pose.handMagic.x += 4 * pose.bend;
+      pose.handMagic.y -= 1.5 * pose.bend;
     }
 
     // Wind-up and throw stay left of her face, so no limb ever crosses it.
@@ -457,12 +506,13 @@ export class GirlController {
       pose.handPick = pointInQuad(restPick, WIND_CONTROL, WIND_TARGET, windT);
       pose.handMagic.x += 8 * windT;
       pose.handMagic.y -= 4 * windT;
+      pose.pickBend = -1;
     } else if (throwKind === 'release') {
       const down = pointInQuad(WIND_TARGET, WIND_CONTROL, FOLLOW_TARGET, swing);
       pose.handPick = mix(down, restPick, settle);
       pose.handMagic.x += 15 * follow;
       pose.handMagic.y -= 8 * follow;
-      pose.pickBend = 1;
+      pose.pickBend = -1;
     }
 
     // Arc: the wand hand travels through the open space above her right-side
@@ -504,20 +554,51 @@ export class GirlController {
   }
 
   _matrices(pose) {
-    const upperBase = this._upperMatrix(pose);
+    const upperBase = pose.bodyMatrix ?? this._upperMatrix(pose);
 
     const roots = {
       left: { x: VIEW.hipLeft[0] + pose.rigX, y: VIEW.hipLeft[1] + pose.crouch },
       right: { x: VIEW.hipRight[0] + pose.rigX, y: VIEW.hipRight[1] + pose.crouch },
     };
-    const legL = solveTwoBone(roots.left, pose.legLeft, LEG_LEFT[0], LEG_LEFT[1], 1);
-    const legR = solveTwoBone(roots.right, pose.legRight, LEG_RIGHT[0], LEG_RIGHT[1], 1);
-    const legLThigh = orient(VIEW.hipLeft, VIEW.kneeLeft, roots.left, legL.elbow);
-    const legLShin = orient(VIEW.kneeLeft, VIEW.ankleLeft, legL.elbow, legL.end);
-    const legLFoot = legLShin.multiply(R_AT(pose.legLeft.foot, VIEW.ankleLeft[0], VIEW.ankleLeft[1]));
-    const legRThigh = orient(VIEW.hipRight, VIEW.kneeRight, roots.right, legR.elbow);
-    const legRShin = orient(VIEW.kneeRight, VIEW.ankleRight, legR.elbow, legR.end);
-    const legRFoot = legRShin.multiply(R_AT(pose.legRight.foot, VIEW.ankleRight[0], VIEW.ankleRight[1]));
+    let legL = null;
+    let legR = null;
+    let legLThigh;
+    let legLShin;
+    let legLFoot;
+    let legRThigh;
+    let legRShin;
+    let legRFoot;
+
+    if (pose.bodyMatrix) {
+      // The entire intact figure shares one bow matrix: hips, knees and ankles
+      // cannot pull apart because no joint is cut loose during the bow.
+      legLThigh = legLShin = legLFoot = upperBase;
+      legRThigh = legRShin = legRFoot = upperBase;
+    } else if (pose.rigidLegs) {
+      // A calm real stride: each straight leg swings as one unbroken piece and
+      // only lifts a little in the air.  Keeping the knee closed avoids the
+      // cut-out seam, and velocity-matched stride length avoids foot sliding.
+      const legMatrix = (side, hip, config) => compose(
+        T(pose.rigX, pose.crouch - (config.lift || 0)),
+        R_AT(config.rot || 0, hip[0], hip[1]),
+      );
+      const matrixL = legMatrix('left', VIEW.hipLeft, pose.legLeft);
+      const matrixR = legMatrix('right', VIEW.hipRight, pose.legRight);
+      legLThigh = legLShin = legLFoot = matrixL;
+      legRThigh = legRShin = legRFoot = matrixR;
+    } else {
+      // Raised-leg / pickup fallback poses still use the rounded-joint IK.
+      legL = solveTwoBone(roots.left, pose.legLeft, LEG_LEFT[0], LEG_LEFT[1], 1);
+      legR = solveTwoBone(roots.right, pose.legRight, LEG_RIGHT[0], LEG_RIGHT[1], -1);
+      legLThigh = orient(VIEW.hipLeft, VIEW.kneeLeft, roots.left, legL.elbow);
+      legLShin = orient(VIEW.kneeLeft, VIEW.ankleLeft, legL.elbow, legL.end);
+      legLFoot = T(legL.end.x - VIEW.ankleLeft[0], legL.end.y - VIEW.ankleLeft[1])
+        .multiply(R_AT(pose.legLeft.foot, VIEW.ankleLeft[0], VIEW.ankleLeft[1]));
+      legRThigh = orient(VIEW.hipRight, VIEW.kneeRight, roots.right, legR.elbow);
+      legRShin = orient(VIEW.kneeRight, VIEW.ankleRight, legR.elbow, legR.end);
+      legRFoot = T(legR.end.x - VIEW.ankleRight[0], legR.end.y - VIEW.ankleRight[1])
+        .multiply(R_AT(pose.legRight.foot, VIEW.ankleRight[0], VIEW.ankleRight[1]));
+    }
 
     const shoulderPick = pointOf(upperBase, VIEW.shoulderPick);
     const pick = solveTwoBone(shoulderPick, pose.handPick, ARM_PICK[0], ARM_PICK[1], pose.pickBend);
@@ -556,7 +637,7 @@ export class GirlController {
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(BASE.a, BASE.b, BASE.c, BASE.d, BASE.e, BASE.f);
-    const cx = VIEW.hip[0] + pose.rigX;
+    const cx = pose.shadowX ?? (VIEW.hip[0] + pose.rigX);
     const cy = VIEW.footY + 1.5;
     ctx.translate(cx, cy);
     ctx.scale(1, 0.18);
@@ -567,6 +648,44 @@ export class GirlController {
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, 61, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawSnowMound() {
+    // A soft snow drift grows up from the real ground (rig y≈500) to cradle
+    // the snowball at rig y≈430, so the ball never floats in mid-air.
+    const ctx = this.ctx;
+    const cx = 154;
+    ctx.save();
+    ctx.setTransform(BASE.a, BASE.b, BASE.c, BASE.d, BASE.e, BASE.f);
+    const grad = ctx.createLinearGradient(cx - 35, 433, cx + 45, 506);
+    grad.addColorStop(0, '#eaf5fd');
+    grad.addColorStop(0.38, '#c9deef');
+    grad.addColorStop(0.76, '#a0bdd5');
+    grad.addColorStop(1, '#7f9fb9');
+    ctx.fillStyle = grad;
+    // Broad base plus a rounded crown — one continuous drift, not a disc.
+    ctx.beginPath();
+    ctx.ellipse(cx, 490, 62, 20, 0.02, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, 463, 42, 29, -0.05, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx + 1, 447, 24, 19, -0.06, 0, TAU);
+    ctx.fill();
+    const sheen = ctx.createRadialGradient(cx - 8, 446, 2, cx - 8, 446, 34);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.68)');
+    sheen.addColorStop(0.62, 'rgba(236, 248, 255, 0.26)');
+    sheen.addColorStop(1, 'rgba(236, 248, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.beginPath();
+    ctx.ellipse(cx - 8, 448, 30, 18, -0.08, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(111, 145, 174, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 18, 480, 24, 6, -0.2, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
@@ -734,6 +853,7 @@ export class GirlController {
     ctx.setTransform(BASE.a, BASE.b, BASE.c, BASE.d, BASE.e, BASE.f);
 
     this._drawShadow(pose);
+    this._drawSnowMound();
 
     // Feet planted on the snow, knees bending through their shared seams.
     this._drawPart(matrices.legLThigh, 'legLThigh');
