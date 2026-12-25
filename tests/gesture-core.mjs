@@ -3,8 +3,8 @@ import { check } from './helpers.mjs';
 
 /*
  * Deterministic gesture logic checks. These do not use a camera: they verify
- * that natural hand shapes are classified sensibly, that one noisy frame does
- * not flip the tree, and that a pointing finger can steer while it moves.
+ * that natural hand shapes are classified sensibly and that one noisy frame
+ * does not flip the tree. Steering policy is covered in interactions.mjs.
  */
 
 function makeHand({ extended = [true, true, true, true], x = 0.5, y = 0.5 } = {}) {
@@ -40,7 +40,7 @@ const twoFinger = classifyHand(makeHand({ extended: [true, true, false, false] }
 check(open.gesture === 'open' && open.extended === 4, 'A natural open palm is recognized as open without any special finger count');
 check(fist.gesture === 'fist' && fist.extended === 0, 'A closed fist is recognized as fist');
 check(pointing.gesture === 'move', 'A pointing index finger is treated as move, never as a fist');
-check(twoFinger.gesture === 'move', 'A two-finger hand is treated as move so those users can steer too');
+check(twoFinger.gesture === 'move', 'A two-finger hand is treated as neutral move, never as open or fist');
 
 console.log('\n[gestures] Five-frame majority and smooth hand position');
 const events = [];

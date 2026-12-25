@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------------
  * 本地 MediaPipe Hand Landmarker 的薄封装：
  *   - 打开 / 关闭摄像头，所有轨道都会被正确释放；
- *   - 每帧把 21 个手部关键点变成「张开 / 握拳 / 移动 / 未检测到」；
+ *   - 每帧把 21 个手部关键点变成「张开 / 握拳 / 其他手势 / 未检测到」；
  *   - 在视频上绘制能量感的手部骨架；
  *   - 摄像头不可用时提供手势演示，方便没有授权时也能体验。
  *
@@ -31,9 +31,9 @@ const FINGER_CHAINS = [
 ];
 
 const GESTURE_COPY = {
-  open: { icon: '✋', label: '张开手掌 · 星光散开' },
-  fist: { icon: '✊', label: '握紧拳头 · 星光聚合' },
-  move: { icon: '👋', label: '上下左右移动手掌 · 转视角' },
+  open: { icon: '✋', label: '张开手掌 · 星光聚合' },
+  fist: { icon: '✊', label: '握紧拳头 · 星光散开' },
+  move: { icon: '☝️', label: '其他手势 · 树形保持' },
   none: { icon: '✦', label: '等待你的手势' },
 };
 
@@ -97,7 +97,7 @@ export function classifyHand(lm) {
   }
   // 0 = all four fingers curled, 1 = all four straight. A pointing index
   // finger has enough openness that it must not be mistaken for a fist.
-  // This lets people steer with whichever comfortable hand shape they use.
+  // Only a clearly open palm steers; other hand shapes stay neutral.
   const openness = extensions.reduce((sum, value) => sum + value, 0) / extensions.length;
 
   // 拇指：伸展时拇指尖远离小指根部；握拳时会横贴在食指/中指旁。
@@ -108,8 +108,8 @@ export function classifyHand(lm) {
   let gesture = 'move';
   if (extended >= 3) gesture = 'open';
   else if (extended === 0 && openness < 0.22) gesture = 'fist';
-  // One finger, two fingers or a half-curled hand are all "move": a pointing
-  // finger must never make the tree snap shut.
+  // One finger, two fingers or a half-curled hand are all "move" (neutral):
+  // they neither steer the camera nor change the tree.
 
   return {
     gesture,
@@ -520,7 +520,7 @@ export class GestureController {
     }
   }
 
-  /** 分类结果做短时稳定处理，再以平滑后的手掌中心驱动视角。 */
+  /** 分类结果做短时稳定处理；只有稳定的张开手掌才以平滑中心驱动视角。 */
   _processGesture(raw, center, info, landmarks) {
     this.rawGesture = raw;
     // A 5-frame majority ignores the single-frame wobble real webcams show
@@ -543,7 +543,7 @@ export class GestureController {
     this.candidate = raw;
     this.candidateCount = this.gestureHistory.filter((value) => value === raw).length;
 
-    // 第三张图上让主屏先稳定一小会儿，避免手掌刚伸出时树立刻突然散开。
+    // 让主屏先稳定一小会儿，避免手掌刚伸出时树形立刻突变。
     const sm = this.smoothPoint;
     const rawPoint = { x: 1 - center.x, y: center.y };
     const point = sm ? { x: lerp(sm.x, rawPoint.x, 0.42), y: lerp(sm.y, rawPoint.y, 0.42) } : rawPoint;
@@ -564,15 +564,15 @@ export class GestureController {
 
   _tickDemo(now) {
     const elapsed = (now - this.demoStart) / 1000;
-    const phase = elapsed % 7.4;
+    const phase = elapsed % 8.2;
     let type = 'move';
-    let icon = '✦';
-    let statusText = '手掌移动 · 环绕视角';
-    let label = '手掌移动 · 环绕视角';
-    if (phase < 1.8) {
-      type = 'open'; icon = '✋'; statusText = '张开手掌 · 星光散开'; label = statusText;
-    } else if (phase >= 3.8 && phase < 5.7) {
-      type = 'fist'; icon = '✊'; statusText = '握紧拳头 · 星光聚合'; label = statusText;
+    let icon = '☝️';
+    let statusText = '其他手势 · 树形保持';
+    let label = statusText;
+    if (phase < 2.8) {
+      type = 'open'; icon = '✋'; statusText = '张开手掌 · 星光聚合'; label = statusText;
+    } else if (phase >= 4.1 && phase < 6.5) {
+      type = 'fist'; icon = '✊'; statusText = '握紧拳头 · 星光散开'; label = statusText;
     }
     const point = {
       x: 0.5 + Math.sin(elapsed * 0.82) * 0.27,

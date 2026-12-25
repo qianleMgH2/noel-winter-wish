@@ -9,8 +9,10 @@ import {
 /*
  * Real moving-hand integration test.
  * A local MJPEG clip pans an open palm right and up, then back to centre, and
- * loops. MediaPipe must track that actual moving hand; the palm position must
- * steer the 3D view continuously on both axes while the tree keeps blooming.
+ * loops. MediaPipe must track that actual moving open palm; the palm position
+ * must steer the 3D view continuously on both axes while the tree keeps
+ * gathering inward. A fist must not steer; that is covered deterministically
+ * in interactions.mjs.
  * Run `python tests/tools/make-pan-fixture.py` only if the clip needs rebuilding.
  */
 
@@ -41,7 +43,7 @@ try {
   await waitForCameraConsentSettled(page);
   await approveCameraConsent(page);
 
-  console.log('\n[real moving hand → MediaPipe → two-axis view steering + bloom]');
+  console.log('\n[real moving open palm → MediaPipe → two-axis view steering + gathering]');
   const samples = [];
   const started = Date.now();
   while (Date.now() - started < 13500) {
@@ -69,7 +71,7 @@ try {
     yawMax: Number(Math.max(...yaw).toFixed(3)),
     pitchMin: Number(Math.min(...pitch).toFixed(3)),
     pitchMax: Number(Math.max(...pitch).toFixed(3)),
-    bloomMax: Number(Math.max(...open.map((s) => s.bloom)).toFixed(2)),
+    bloomMin: Number(Math.min(...open.map((s) => s.bloom)).toFixed(2)),
     handXRange: Number(range(x).toFixed(3)),
     handYRange: Number(range(y).toFixed(3)),
   };
@@ -79,7 +81,7 @@ try {
   check(range(x) > 0.08 && range(y) > 0.07, 'The tracked hand point itself moves horizontally and vertically');
   check(range(yaw) > 0.4 && Math.max(...yaw) > 0.3 && Math.min(...yaw) < -0.05, 'Moving the palm left/right steers the view through both sides with no snap-back');
   check(range(pitch) > 0.15 && Math.max(...pitch) > 0.45 && Math.min(...pitch) < 0.25, 'Raising and lowering the same palm tilts the view down and up continuously');
-  check(Math.max(...open.map((s) => s.bloom)) > 0.84, 'The tree keeps blooming widely while the moving palm is steering the camera');
+  check(Math.min(...open.map((s) => s.bloom)) < -0.84, 'The open palm keeps gathering the tree inward while it steers the camera');
   await page.screenshot({ path: resolve(SHOTS, '20-camera-hand-motion.png') });
   await page.click('#camClose');
   await page.waitForFunction(() => !window.__NOEL__.snapshot.cameraOpen);

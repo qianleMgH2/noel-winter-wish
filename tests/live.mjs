@@ -143,6 +143,8 @@ try {
     consent.title === '申请使用你的摄像头'
       && /本机实时处理/.test(consent.text)
       && /不录制、不保存、不上传/.test(consent.text)
+      && /握拳让树散开/.test(consent.text)
+      && /张开手掌让树聚合并随划动转视角/.test(consent.text)
       && consent.allow === '允许并开启摄像头'
       && consent.cancel === '先不用摄像头'
       && consent.signatureNodes === 0,
@@ -157,7 +159,7 @@ try {
     { timeout: 45000, polling: 40 },
   );
   await page.waitForFunction(
-    () => window.__NOEL__.snapshot.bloomTarget === 1 && window.__NOEL__.snapshot.bloom > 0.36,
+    () => window.__NOEL__.snapshot.bloomTarget === -1 && window.__NOEL__.snapshot.bloom < -0.36,
     null,
     { timeout: 7000, polling: 24 },
   );
@@ -182,9 +184,9 @@ try {
   });
   console.log('  camera:', JSON.stringify({ ...camera, fps: Number(camera.fps).toFixed(1) }));
   check(camera.errorHidden && camera.videoLive, 'HTTPS on GitHub Pages opens the fake webcam and plays a live stream');
-  check(camera.overlayLit > 10 && camera.gesture === 'open' && /张开/.test(camera.status), 'The deployed MediaPipe model recognises an open palm and paints the skeleton');
-  check(camera.anchorField && /上下左右移动手掌.*转视角/.test(camera.footer), 'The deployed build includes any-pose continuous steering and its updated on-card instruction');
-  check(camera.bloom > 0.36, 'The recognised open palm visibly blooms the tree on the live site');
+  check(camera.overlayLit > 10 && camera.gesture === 'open' && /张开.*聚合/.test(camera.status), 'The deployed MediaPipe model recognises an open palm and paints the skeleton');
+  check(camera.anchorField && /✊ 握拳.*散开.*✋ 张开.*聚合.*张开手掌上下左右划.*转视角/.test(camera.footer), 'The deployed build maps fist to scatter, open palm to gather and open-palm swipes to camera steering');
+  check(camera.bloom < -0.36, 'The recognised open palm visibly gathers the tree inward on the live site');
   await page.screenshot({ path: resolve(SHOTS, '19-live-pages-camera.png') });
 
   await page.click('#camClose');

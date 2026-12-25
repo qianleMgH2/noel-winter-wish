@@ -423,14 +423,14 @@ function clampOrbit(yaw, pitch) {
 }
 
 /**
- * Convert palm travel into camera travel. Any recognized hand shape can
- * steer: open palm while blooming, a fist while gathering, or pointing.
- * Using frame-to-frame movement (rather than absolute hand position) means
- * the view stays where you left it, follows smoothly while you swipe, and
- * never snaps back when you relax or lower your hand.
+ * Convert open-palm travel into camera travel. Only a clearly open palm
+ * steers: it gathers the tree while moving and pauses camera travel when the
+ * pose changes. Using frame-to-frame movement (rather than absolute hand
+ * position) means the view stays where you left it, follows smoothly while
+ * you swipe, and never snaps back when you relax or lower your hand.
  */
 function steerOrbitFromGesture(point) {
-  if (!point || mode !== 'tree' || orbit.pointing) {
+  if (!point || gestureType !== 'open' || mode !== 'tree' || orbit.pointing) {
     orbit.handActive = false;
     return;
   }
@@ -503,8 +503,8 @@ let bloomTarget = 0;
 
 function updateBloom(dt) {
   if (mode !== 'tree') bloomTarget = 0;
-  else if (gestureType === 'open') bloomTarget = 1;
-  else if (gestureType === 'fist') bloomTarget = -1;
+  else if (gestureType === 'fist') bloomTarget = 1;
+  else if (gestureType === 'open') bloomTarget = -1;
   else bloomTarget = 0;
 
   bloom += (bloomTarget - bloom) * (1 - Math.exp(-dt * 5.2));
@@ -796,7 +796,6 @@ let cameraConsentReturnFocus = null;
 let camStateMessage = '';
 let gestureType = 'none';
 let handModel = { detected: false, point: null, type: 'none' };
-let demoToastShown = false;
 
 const gesture = new GestureController({
   video: camVideo,
@@ -815,7 +814,9 @@ const gesture = new GestureController({
   },
   onGesture({ type, icon, label, point, info }) {
     gestureType = type || 'none';
-    if (point && gestureType !== 'none') steerOrbitFromGesture(point);
+    // Fist = scatter outward; open palm = gather inward while horizontal and
+    // vertical palm travel steers the camera. Other poses stay neutral.
+    if (point && gestureType === 'open') steerOrbitFromGesture(point);
     else orbit.handActive = false;
     handModel = {
       detected: Boolean(point),
@@ -960,10 +961,8 @@ camOfflineDemo.addEventListener('click', () => {
   camError.hidden = true;
   camRetry.disabled = false;
   gesture.startDemo();
-  if (!demoToastShown) {
-    demoToastShown = true;
-    showToast('这是手势演示：张开、握拳，再移动手掌试试');
-  }
+  // The camera card's own placeholder and footer already explain the three
+  // actions, so no floating toast is needed here (it would cover the greeting).
 });
 
 camDebugBtn.addEventListener('click', () => {

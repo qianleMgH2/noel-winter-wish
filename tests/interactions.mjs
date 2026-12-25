@@ -201,33 +201,46 @@ try {
   }
   await page.waitForFunction(() => {
     const snapshot = window.__NOEL__.snapshot;
-    return snapshot.gestureType === 'open' && snapshot.bloomTarget === 1;
+    return snapshot.gestureType === 'open' && snapshot.bloomTarget === -1;
   }, null, { timeout: 10000, polling: 24 });
   const openDemo = await snap(page);
-  check(openDemo.bloomTarget === 1, 'Open-palm state asks the star tree to bloom outward');
-  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.35, null, { timeout: 5000, polling: 24 });
-  check((await snap(page)).bloom > 0.35, 'The tree visibly begins to spread open');
+  check(openDemo.bloomTarget === -1, 'Open-palm state asks the star tree to gather inward');
+  check(/张开.*聚合/.test(await page.locator('#camStatus').textContent()), 'The open-palm state is labelled as gathering');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < -0.35, null, { timeout: 5000, polling: 24 });
+  check((await snap(page)).bloom < -0.35, 'The tree visibly begins to gather inward on an open palm');
+  await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-open.png') });
+  await page.waitForTimeout(420);
+  const openMovedDemo = await snap(page);
+  check(openMovedDemo.gestureType === 'open', 'The demo keeps the open-palm pose while its hand travels');
+  check(
+    Math.abs(openMovedDemo.targetYaw - openDemo.targetYaw) > 0.02
+      || Math.abs(openMovedDemo.targetPitch - openDemo.targetPitch) > 0.005,
+    'Moving the open palm in the demo steers the camera around the tree',
+  );
   await page.waitForFunction(() => {
     const snapshot = window.__NOEL__.snapshot;
-    return snapshot.gestureType === 'fist' && snapshot.bloomTarget === -1;
+    return snapshot.gestureType === 'fist' && snapshot.bloomTarget === 1;
   }, null, { timeout: 9000, polling: 24 });
   const fistDemo = await snap(page);
-  check(fistDemo.bloomTarget === -1, 'Closed-fist state asks the star tree to gather tightly');
-  check(/握紧|聚合/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the current hand state');
+  check(fistDemo.bloomTarget === 1, 'Closed-fist state asks the star tree to scatter outward');
+  check(/握紧.*散开/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the fist-scatter state');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.35, null, { timeout: 5000, polling: 24 });
+  check((await snap(page)).bloom > 0.35, 'The tree visibly scatters outward on a fist');
   await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist.png') });
-  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < 0, null, { timeout: 5000, polling: 24 });
-  check((await snap(page)).bloom < 0, 'The tree visibly contracts on a fist');
 
   await page.waitForFunction(() => {
     const snapshot = window.__NOEL__.snapshot;
     return snapshot.gestureType === 'move' && snapshot.bloomTarget === 0;
   }, null, { timeout: 7000, polling: 24 });
-  const beforeMove = await snap(page);
-  await page.waitForTimeout(750);
-  const afterMove = await snap(page);
-  check(afterMove.bloomTarget === 0, 'An open hand or neutral palm returns the tree toward its resting shape');
-  check(Math.abs(afterMove.targetYaw - beforeMove.targetYaw) > 0.015 || Math.abs(afterMove.targetPitch - beforeMove.targetPitch) > 0.005, 'Moving the hand steers the camera around the tree');
-  check(afterMove.userOrbited, 'Gesture steering counts as a user-directed viewing angle');
+  const beforeNeutral = await snap(page);
+  await page.waitForTimeout(420);
+  const afterNeutral = await snap(page);
+  check(afterNeutral.gestureType === 'move' && afterNeutral.bloomTarget === 0, 'Another hand shape returns the tree toward its resting shape');
+  check(
+    Math.abs(afterNeutral.targetYaw - beforeNeutral.targetYaw) < 0.002
+      && Math.abs(afterNeutral.targetPitch - beforeNeutral.targetPitch) < 0.002,
+    'Neutral gestures leave the camera angle exactly where the open palm left it',
+  );
 
   await page.click('#camClose');
   await page.waitForFunction(() => !window.__NOEL__.snapshot.cameraOpen);
@@ -266,38 +279,54 @@ try {
     return window.__NOEL__.snapshot;
   }, { kind, x, y, frames });
 
-  console.log('\n[3b] Any hand shape steers continuously in both axes');
+  console.log('\n[3b] Fist scatters; open palm gathers and steers; neutral does nothing');
   await page.evaluate(() => window.__NOEL__.resetView());
   await feedHand('open', 0.5, 0.5, 4);
-  const openAtRest = await feedHand('open', 0.5, 0.5, 1);
-  const openRight = await feedHand('open', 0.28, 0.5, 4);
-  // The bloom target follows the pose on the next animation frame.
-  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === 1, null, { timeout: 2000, polling: 20 });
-  const openSettled = await snap(page);
-  check(openRight.gestureType === 'open' && openSettled.bloomTarget === 1, 'An open palm stays open while its position changes');
-  check(openRight.targetYaw > openAtRest.targetYaw + 0.2, 'Sliding an open palm sideways rotates the camera without needing a special pose');
-  const openUp = await feedHand('open', 0.28, 0.30, 4);
-  check(openUp.targetPitch > openRight.targetPitch + 0.15, 'Sliding the palm upward tilts the camera higher as well');
-  check(openRight.userOrbited && openUp.gestureAnchor, 'Gesture steering marks the view as user-directed and remembers the anchor');
-
-  await feedHand('point', 0.5, 0.5, 3);
-  const pointingAtRest = await feedHand('point', 0.5, 0.5, 1);
-  const pointingLeft = await feedHand('point', 0.72, 0.5, 4);
-  // bloomTarget is updated by the app's animation loop, so let one frame run
-  // instead of asserting against the previous pose's value synchronously.
-  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === 0, null, { timeout: 2000, polling: 20 });
-  const pointingSettled = await snap(page);
-  check(pointingLeft.gestureType === 'move' && pointingSettled.bloomTarget === 0, 'A pointing finger can steer and keeps the tree at its resting shape');
-  check(pointingLeft.targetYaw < pointingAtRest.targetYaw - 0.2, 'A pointing finger steers the camera in the opposite direction when moved back');
-
-  await feedHand('fist', 0.72, 0.5, 4);
   await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === -1, null, { timeout: 2000, polling: 20 });
-  const fistAtRest = await feedHand('fist', 0.72, 0.5, 1);
-  const fistRight = await feedHand('fist', 0.52, 0.5, 3);
-  check(fistRight.gestureType === 'fist' && fistRight.bloomTarget === -1, 'A fist keeps gathering the tree while moving');
-  check(fistRight.targetYaw > fistAtRest.targetYaw + 0.12, 'Moving a fist also rotates the camera at the same time');
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist-steer.png') });
+  const openAtRest = await snap(page);
+  check(openAtRest.gestureType === 'open' && openAtRest.bloomTarget === -1, 'An open palm stays open while its position changes');
+  check(/张开.*聚合/.test(await page.locator('#camStatus').textContent()), 'The live gesture badge reports open-palm gathering');
+  const openRight = await feedHand('open', 0.28, 0.5, 4);
+  const openSettled = await snap(page);
+  check(openRight.gestureType === 'open' && openSettled.bloomTarget === -1, 'Moving an open palm keeps the tree gathering');
+  check(openRight.targetYaw > openAtRest.targetYaw + 0.2, 'Sliding an open palm sideways rotates the camera to the right');
+  const openUp = await feedHand('open', 0.28, 0.30, 4);
+  check(openUp.targetPitch > openRight.targetPitch + 0.15, 'Sliding the open palm upward tilts the camera higher as well');
+  check(openRight.userOrbited && openUp.gestureAnchor, 'Open-palm steering marks the view as user-directed and remembers the anchor');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < -0.3, null, { timeout: 3000, polling: 24 });
+  check((await snap(page)).bloom < -0.3, 'An open palm visibly pulls the tree inward');
+
+  await feedHand('point', 0.72, 0.5, 4);
+  await page.waitForFunction(() => {
+    const snapshot = window.__NOEL__.snapshot;
+    return snapshot.gestureType === 'move' && snapshot.bloomTarget === 0;
+  }, null, { timeout: 2000, polling: 24 });
+  const pointingAtRest = await snap(page);
+  const pointingMoved = await feedHand('point', 0.30, 0.30, 4);
+  check(pointingMoved.gestureType === 'move' && pointingMoved.bloomTarget === 0, 'A pointing finger keeps the tree at its resting shape');
+  check(
+    Math.abs(pointingMoved.targetYaw - pointingAtRest.targetYaw) < 0.002
+      && Math.abs(pointingMoved.targetPitch - pointingAtRest.targetPitch) < 0.002,
+    'Moving a pointing finger does not rotate the camera',
+  );
+  check(!pointingMoved.gestureAnchor, 'A neutral gesture does not hold a steering anchor');
+
+  await feedHand('fist', 0.5, 0.5, 4);
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloomTarget === 1, null, { timeout: 2000, polling: 20 });
+  const fistAtRest = await snap(page);
+  check(fistAtRest.gestureType === 'fist' && fistAtRest.bloomTarget === 1, 'A fist asks the tree to scatter outward');
+  check(/握紧.*散开/.test(await page.locator('#camStatus').textContent()), 'The live gesture badge reports fist scattering');
+  const fistMoved = await feedHand('fist', 0.72, 0.30, 4);
+  const fistSettled = await snap(page);
+  check(fistMoved.gestureType === 'fist' && fistSettled.bloomTarget === 1, 'A fist keeps scattering the tree while moving');
+  check(
+    Math.abs(fistSettled.targetYaw - fistAtRest.targetYaw) < 0.002
+      && Math.abs(fistSettled.targetPitch - fistAtRest.targetPitch) < 0.002,
+    'Moving a fist changes the tree but never rotates the camera',
+  );
+  check(!fistSettled.gestureAnchor, 'A fist never takes over camera steering');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.3, null, { timeout: 3000, polling: 24 });
+  check((await snap(page)).bloom > 0.3, 'A fist visibly pushes the star tree outward');
   await page.evaluate(() => window.__NOEL__.gesture.close());
   await page.waitForFunction(() => window.__NOEL__.snapshot.gestureType === 'none');
 

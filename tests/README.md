@@ -13,9 +13,9 @@ npm run test:all
 | --- | --- | --- |
 | `npm run test:gestures` | [gesture-core.mjs](gesture-core.mjs)：用合成的 21 点手部数据验证张开 / 握拳 / 指向 / 双指分类、5 帧多数防抖、单帧抖动不误触、镜像方向与平滑位置 | 控制台断言（不需要浏览器） |
 | `npm test` / `npm run test` | [smoke.mjs](smoke.mjs)：封面、开场 12 个关键帧、光球从螺旋到成树、点铃、拖动运镜、重播、全程无报错 / 无外部请求 | `docs/screenshots/01-cover.png` 到 `17-replay.png` 等 19 张分镜图 |
-| `npm run test:ui` | [interactions.mjs](interactions.mjs)：逐音检查 51 个《Jingle Bells》音高、铃声次数循环、上下限旋转、手势窗口焦点 / 关闭、无权限降级、手势演示；向真实控制回调喂入张开 / 指向 / 握拳手掌，断言三种手势都能连续左右与上下运镜且聚散同时生效；照片只在本地预览 | 控制台断言、`docs/screenshots/16-gesture-demo-fist-steer.png` |
+| `npm run test:ui` | [interactions.mjs](interactions.mjs)：逐音检查 51 个《Jingle Bells》音高、铃声次数循环、上下限旋转、手势窗口焦点 / 关闭、无权限降级、手势演示；向真实控制回调喂入张开 / 指向 / 握拳手掌，断言张开手聚合并可左右与上下连续运镜、握拳散开但不转视角、指向手势保持树形与视角不动；照片只在本地预览 | 控制台断言、`docs/screenshots/16-gesture-demo-open.png`、`16-gesture-demo-fist.png` |
 | `npm run test:camera` | [camera-real.mjs](camera-real.mjs)：用假摄像头播放真人手掌画面，加载真实 MediaPipe Hand Landmarker；检查张开 / 握拳分类、骨架绘制、树的状态变化与默认值收回 | `docs/screenshots/16-camera-real-open.png`、`17-camera-real-fist.png`、`16-gesture-demo-fist.png` |
-| `npm run test:camera:motion` | [camera-motion.mjs](camera-motion.mjs)：播放一只真实移动的手掌（向右、抬起、回中并循环），逐帧检查 MediaPipe 跟踪、左右 / 上下连续转视角、视角不回弹与聚散同时生效 | `docs/screenshots/20-camera-hand-motion.png` |
+| `npm run test:camera:motion` | [camera-motion.mjs](camera-motion.mjs)：播放一只真实移动的张开手掌（向右、抬起、回中并循环），逐帧检查 MediaPipe 跟踪、左右 / 上下连续转视角、视角不回弹与向内聚合同时生效 | `docs/screenshots/20-camera-hand-motion.png` |
 | `npm run test:responsive` | [responsive.mjs](responsive.mjs)：320×568、360×640、390×844、430×932、1440×960 五种视口 × 封面 / 树 / 摄像头卡片；检查裁切、横向溢出、按钮触碰尺寸；权限拒绝正常显示 | `docs/screenshots/responsive/` 下 15 张图 |
 | `npm run test:perf` | [performance.mjs](performance.mjs)：真实无头 Chrome 在 390×844、2× DPR 下跑 4 秒 FPS 统计；另做 4× CPU 节流下的“卡死兜底” | 控制台统计 |
 | `npm run test:live` | [live.mjs](live.mjs)：直接打开已部署的 GitHub Pages 线上地址，重新验证资源加载、开场成树、三次铃声与真实 MediaPipe 手势；默认地址见脚本，可用 `LIVE_URL` 覆盖 | `docs/screenshots/18-live-pages-tree.png`、`19-live-pages-camera.png` |

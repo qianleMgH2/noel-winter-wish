@@ -10,6 +10,7 @@ import {
  * Real-camera integration test.
  * Chrome is given a fake webcam device, but everything else is the real app:
  * getUserMedia → <video> → local MediaPipe HandLandmarker → gesture → tree/camera.
+ * Contract: open palm gathers the tree inward; a closed fist scatters it outward.
  * The two compact MJPEG clips live beside the stills in tests/fixtures.
  */
 
@@ -24,8 +25,8 @@ if (!existsSync(clips.open) || !existsSync(clips.fist)) {
 const server = await startServer();
 try {
   for (const scenario of [
-    { clip: clips.open, gesture: 'open', target: 1, label: /张开|绽放/, shot: '16-camera-real-open.png', bloomOrder: 'gt' },
-    { clip: clips.fist, gesture: 'fist', target: -1, label: /握紧|聚合/, shot: '17-camera-real-fist.png', bloomOrder: 'lt' },
+    { clip: clips.open, gesture: 'open', target: -1, label: /张开|聚合/, shot: '16-camera-real-open.png', bloomOrder: 'lt' },
+    { clip: clips.fist, gesture: 'fist', target: 1, label: /握紧|散开/, shot: '17-camera-real-fist.png', bloomOrder: 'gt' },
   ]) {
     console.log(`\n[real webcam → MediaPipe → tree] ${scenario.gesture}`);
     const browser = await launchBrowser([
@@ -104,6 +105,7 @@ try {
           overlayLit: lit,
           fps: app.gesture.fps,
           lastDetectAt: app.gesture.lastDetectAt,
+          footer: document.querySelector('.cam-foot').innerText.replace(/\s+/g, ' ').trim(),
           card: card.toJSON(),
           greet: greet.toJSON(),
           cardOverflow: document.querySelector('#cameraCard').scrollWidth > document.querySelector('#cameraCard').clientWidth + 1,
@@ -121,14 +123,15 @@ try {
       check(detected.fps > 3, `The hand model is running at a usable frame rate (${Number(detected.fps).toFixed(1)} fps in software Chrome)`);
       check(detected.snapshot.bloomTarget === scenario.target, `The real hand pose maps to bloomTarget ${scenario.target}`);
       check(scenario.label.test(detected.status), `The camera window label matches the recognized gesture (${detected.status})`);
+      check(/✊ 握拳.*散开.*✋ 张开.*聚合.*张开手掌上下左右划.*转视角/.test(detected.footer), 'The camera footer explains fist-scatter, open-gather and open-palm steering');
       check(detected.card.left >= detected.greet.right - 1 && !detected.cardOverflow, 'The live camera card and the greeting remain cleanly separated');
 
       if (scenario.bloomOrder === 'gt') {
         await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.84, null, { timeout: 6000, polling: 24 });
-        check((await snap(page)).bloom > 0.84, 'An open palm visibly blooms the Christmas tree outward');
+        check((await snap(page)).bloom > 0.84, 'A closed fist visibly scatters the Christmas tree outward');
       } else {
         await page.waitForFunction(() => window.__NOEL__.snapshot.bloom < -0.84, null, { timeout: 6000, polling: 24 });
-        check((await snap(page)).bloom < -0.84, 'A closed fist visibly gathers the Christmas tree inward');
+        check((await snap(page)).bloom < -0.84, 'An open palm visibly gathers the Christmas tree inward');
       }
       await page.screenshot({ path: resolve(SHOTS, scenario.shot) });
       await page.click('#camClose');
