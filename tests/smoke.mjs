@@ -4,6 +4,8 @@ import {
   ROOT, SHOTS, startServer, launchBrowser, watchPage, openDebug, snap,
   waitIntroTime, waitForTree, assertClean, check,
 } from './helpers.mjs';
+import { TL, WINTER_SCROLL } from '../src/timeline.js';
+import { smoothstep } from '../src/utils.js';
 
 const server = await startServer();
 let browser;
@@ -141,7 +143,7 @@ try {
   await waitIntroTime(page, 9.55);
   const joy = await page.evaluate(() => {
     const face = window.__NOEL__.girl._framePose?.face || {};
-    return { smile: face.smile || 0, blush: face.blush || 0, blink: face.blink || 0 };
+    return { smile: face.smile || 0, blush: face.blush || 0 };
   });
   check(joy.smile > 0.62 && joy.blush > 0.3, 'Her face brightens into a blush and smile as the star arc blooms');
 
@@ -149,12 +151,40 @@ try {
   const held = await snap(page);
   check(held.trailAlpha > 0.98, 'The finished star arc is held for about one second');
   check(held.trailParticles > 18, 'Lots of stars linger along the finished arc');
+  const groundedBefore = await page.evaluate(() => {
+    const stage = document.querySelector('#stage').getBoundingClientRect();
+    const layer = window.__NOEL__.girl.layer.getBoundingClientRect();
+    return { top: layer.top - stage.top, groundScroll: window.__NOEL__.girl.groundScroll };
+  });
   await page.screenshot({ path: resolve(SHOTS, '09-stardust-lingers.png') });
 
   await waitIntroTime(page, 12.08);
   const dissolved = await snap(page);
   check(dissolved.trailAlpha === 0, 'The stardust dissolves completely after the hold');
   check(dissolved.ascendT >= 0, 'The camera starts rising as the stars fade');
+
+  await waitIntroTime(page, 12.70);
+  const groundedDuring = await page.evaluate(() => {
+    const stage = document.querySelector('#stage').getBoundingClientRect();
+    const layer = window.__NOEL__.girl.layer.getBoundingClientRect();
+    return {
+      introT: window.__NOEL__.snapshot.introT,
+      top: layer.top - stage.top,
+      height: stage.height,
+      groundScroll: window.__NOEL__.girl.groundScroll,
+      opacity: Number(window.__NOEL__.girl.layer.style.opacity),
+    };
+  });
+  const expectedLift = smoothstep(TL.ASCEND_START - 0.2, TL.ASCEND_START + 3, groundedDuring.introT);
+  const expectedScroll = expectedLift * groundedDuring.height * WINTER_SCROLL;
+  const movedDown = groundedDuring.top - groundedBefore.top;
+  check(
+    groundedBefore.groundScroll === 0
+      && movedDown > 35
+      && Math.abs(movedDown - expectedScroll) < 4
+      && Math.abs(groundedDuring.groundScroll - expectedScroll) < 4,
+    'As the camera rises, her feet descend with the scrolling snow — she stays grounded instead of floating upward',
+  );
   await page.screenshot({ path: resolve(SHOTS, '10-camera-rises.png') });
 
   await page.waitForFunction(() => window.__NOEL__.snapshot.ascendP >= 0.43, null, { timeout: 7000, polling: 16 });

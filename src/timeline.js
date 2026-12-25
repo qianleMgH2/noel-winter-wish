@@ -20,3 +20,10 @@ export const TL = Object.freeze({
   ASCEND_DURATION: 4.15,
   TREE_READY: 16.1,
 });
+
+/**
+ * Shared winter-ground parallax while the camera tilts upward. The backdrop,
+ * footprints and the character all use this exact scroll distance so her feet
+ * stay planted on the snow instead of drifting off it.
+ */
+export const WINTER_SCROLL = 0.56;

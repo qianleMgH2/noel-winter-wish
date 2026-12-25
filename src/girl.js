@@ -5,24 +5,13 @@ import {
   easeInOutCubic,
   easeOutCubic,
 } from './utils.js';
-import { TL } from './timeline.js';
+import { TL, WINTER_SCROLL } from './timeline.js';
 
 const TAU = Math.PI * 2;
 const RAD = Math.PI / 180;
 
 function easeInOutSine(t) {
   return -(Math.cos(Math.PI * clamp(t, 0, 1)) - 1) / 2;
-}
-
-function blinkAt(t, centres, width = 0.15) {
-  let value = 0;
-  for (const centre of centres) {
-    const dt = Math.abs(t - centre);
-    if (dt < width * 0.5) {
-      value = Math.max(value, Math.cos((dt / (width * 0.5)) * Math.PI * 0.5) ** 1.6);
-    }
-  }
-  return value;
 }
 
 /* The supplied blue-haired character is kept pixel-faithful.  Every limb was
@@ -143,8 +132,6 @@ function orient(restA, restB, posedA, posedB) {
 
 // Face landmarks in rig space (mapped from the untouched source art).
 const FACE = Object.freeze({
-  leftEye: { outer: [173.4, 136.3], inner: [186.9, 135.5], top: [180.1, 130.3], bottom: [180.3, 141.6], cx: 180.0 },
-  rightEye: { outer: [213.2, 132.7], inner: [198.0, 134.5], top: [205.1, 127.9], bottom: [205.7, 141.3], cx: 205.1 },
   mouth: [192.4, 148.6],
   cheekLeft: [170.8, 144.2],
   cheekRight: [213.2, 143.7],
@@ -170,6 +157,7 @@ export class GirlController {
     this._pickHandLayer = null;
     this._wandTipLayer = null;
     this._framePose = null;
+    this.groundScroll = 0;
 
     const $ = (id) => layer.querySelector(`#${id}`);
     this.canvas = $('girlCanvas');
@@ -241,6 +229,7 @@ export class GirlController {
     this._pickHandLayer = null;
     this._wandTipLayer = null;
     this._framePose = null;
+    this.groundScroll = 0;
     this.layer.style.visibility = 'hidden';
     this.layer.style.opacity = '0';
     this.layer.style.transform = 'translate3d(-999px, 0, 0)';
@@ -301,7 +290,7 @@ export class GirlController {
       wandVisible: false,
       groundBallOpacity: 0,
       groundBallTransfer: smoothstep(this.transferStart, this.transferEnd, t),
-      face: { smile: 0.42, mouthOpen: 0, blink: blinkAt(t, [0.86, 2.24, 3.62, 7.55, 8.74, 10.68, 11.74]), blush: 0.2 },
+      face: { smile: 0.42, mouthOpen: 0, blush: 0.2 },
     };
 
     let walk = null;
@@ -383,7 +372,6 @@ export class GirlController {
         pose.phase = settle < 0.98 ? 'release' : 'rest';
         pose.face.mouthOpen = lerp(0.3, 0.65, swing) * follow;
         pose.face.smile = lerp(0.3, 0.2, swing) * follow + 0.42 * settle;
-        if (tau < 0.12) pose.face.blink = Math.max(pose.face.blink, 0.14 * (1 - tau / 0.12));
       }
     }
 
@@ -661,15 +649,11 @@ export class GirlController {
     ctx.restore();
   }
 
-  /** Blink lids, animated mouth, and warm cheek blush in the torso's space. */
+  /** Warm cheek blush and an animated mouth in the torso's space. The original
+   *  artwork's open eyes are kept untouched: there is deliberately no blink. */
   _drawExpression(upperBase, pose) {
     const ctx = this.ctx;
     const face = pose.face;
-    const lid = clamp(face.blink + 0.15 * smoothstep(0.6, 0.95, face.smile), 0, 0.99);
-    const skin = ctx.createLinearGradient(0, FACE.leftEye.top[1] - 1, 0, FACE.leftEye.bottom[1] + 1);
-    skin.addColorStop(0, '#efc9bc');
-    skin.addColorStop(0.55, '#f8d8ca');
-    skin.addColorStop(1, '#fbe1d2');
 
     ctx.save();
     ctx.transform(upperBase.a, upperBase.b, upperBase.c, upperBase.d, upperBase.e, upperBase.f);
@@ -685,71 +669,6 @@ export class GirlController {
         ctx.beginPath();
         ctx.ellipse(cx, cy, radius, radius * 0.66, 0, 0, TAU);
         ctx.fill();
-      }
-    }
-
-    // Eyelids.  The cover follows the real iris bounds measured from upper.png;
-    // it extends a hair past the old lashes so no open-eye outline is left behind.
-    if (lid > 0.015) {
-      for (const eye of [FACE.leftEye, FACE.rightEye]) {
-        const { outer, inner, top, bottom } = eye;
-        if (lid > 0.84) {
-          // A soft skin ellipse replaces the whole eye at the bottom of a
-          // blink.  It starts outside the original lash outline, so the old
-          // dark ring cannot survive as a pair of pale "glasses".
-          const xMin = Math.min(outer[0], inner[0]) - 2.4;
-          const xMax = Math.max(outer[0], inner[0]) + 2.4;
-          const yMin = top[1] - 2.2;
-          const yMax = bottom[1] + 2.1;
-          ctx.save();
-          ctx.filter = 'blur(0.45px)';
-          ctx.fillStyle = skin;
-          ctx.beginPath();
-          ctx.ellipse((xMin + xMax) * 0.5, (yMin + yMax) * 0.5, (xMax - xMin) * 0.5, (yMax - yMin) * 0.5, 0, 0, TAU);
-          ctx.fill();
-          ctx.restore();
-
-          const outerY = outer[1] + 0.9;
-          const innerY = inner[1] + 0.7;
-          ctx.strokeStyle = '#4d3540';
-          ctx.lineWidth = 1.25 + 0.25 * (lid - 0.84);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(outer[0] - 1.4, outerY - 0.3);
-          ctx.quadraticCurveTo(eye.cx, bottom[1] + 2.1, inner[0] + 1.2, innerY - 0.2);
-          ctx.stroke();
-          ctx.lineWidth = 0.82;
-          ctx.beginPath();
-          ctx.moveTo(outer[0] - 1.2, outerY - 0.2);
-          ctx.lineTo(outer[0] - 3.1, outerY - 0.7);
-          ctx.stroke();
-          continue;
-        }
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(outer[0] - 1.1, outer[1]);
-        ctx.quadraticCurveTo(top[0] - 2.4, top[1] - 2.3, eye.cx, top[1] - 2.0);
-        ctx.quadraticCurveTo(inner[0] + 2.7, top[1] - 1.5, inner[0] + 1.1, inner[1]);
-        ctx.quadraticCurveTo(inner[0] + 2.0, bottom[1] + 1.5, eye.cx, bottom[1] + 1.4);
-        ctx.quadraticCurveTo(outer[0] - 1.6, bottom[1] + 1.0, outer[0] - 1.1, outer[1]);
-        ctx.closePath();
-        ctx.clip();
-
-        const cutY = lerp(top[1], bottom[1], lid);
-        ctx.fillStyle = skin;
-        ctx.fillRect(Math.min(outer[0], inner[0]) - 4, top[1] - 4, Math.abs(inner[0] - outer[0]) + 9, cutY - top[1] + 5);
-
-        const midY = (outer[1] + inner[1]) * 0.5;
-        const ctrlY = 2 * cutY - midY;
-        ctx.strokeStyle = '#49333d';
-        ctx.lineWidth = 1.0 + 0.35 * lid;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(outer[0] - 0.8, outer[1] - 0.1);
-        ctx.quadraticCurveTo(eye.cx, ctrlY, inner[0] + 0.4, inner[1]);
-        ctx.stroke();
-        ctx.restore();
       }
     }
 
@@ -872,6 +791,10 @@ export class GirlController {
 
     const pose = this._poseAt(t, time);
     const matrices = this._matrices(pose);
+    // Ride the same downward winter-ground scroll as the backdrop and
+    // footprints. Her feet therefore stay planted in the snow while the
+    // camera tilts up and she leaves the frame naturally with the ground.
+    this.groundScroll = lift * this.h * WINTER_SCROLL;
     const pickHandWorld = matrices.pickHandWorld;
     const wandTipWorld = pointOf(matrices.armMagicFore, this._wandTipLocal);
     this._pickHandLayer = { x: pickHandWorld.x * this.scale, y: pickHandWorld.y * this.scale };
@@ -895,7 +818,7 @@ export class GirlController {
     }
 
     const left = pose.x - this.girlW / 2;
-    this.layer.style.transform = `translate3d(${left.toFixed(2)}px, ${this.baseTop.toFixed(2)}px, 0)`;
+    this.layer.style.transform = `translate3d(${left.toFixed(2)}px, ${(this.baseTop + this.groundScroll).toFixed(2)}px, 0)`;
 
     this.setWand(pose.wandVisible);
     this.setBallHand(pose.inHand);

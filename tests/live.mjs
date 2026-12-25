@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  ROOT, SHOTS, launchBrowser, watchPage, waitForTree, snap, assertClean, check,
+  ROOT, SHOTS, launchBrowser, watchPage, waitIntroTime, waitForTree, snap, assertClean, check,
   approveCameraConsent, waitForCameraConsentSettled,
 } from './helpers.mjs';
 
@@ -83,6 +83,11 @@ try {
         const pose = girl._poseAt(9.55, 9.55);
         return { smile: pose.face.smile, blush: pose.face.blush, mouthOpen: pose.face.mouthOpen };
       })(),
+      blinkFrames: (() => {
+        let count = 0;
+        for (let t = 0; t <= 16.2; t += 0.05) if ('blink' in girl._poseAt(t, t).face) count += 1;
+        return count;
+      })(),
     };
   });
   check(
@@ -96,8 +101,19 @@ try {
     liveRig.expression.smile > 0.7 && liveRig.expression.blush > 0.35,
     'The deployed IK performance also brightens her expression during the star arc',
   );
+  check(liveRig.blinkFrames === 0, 'The deployed character keeps her original open eyes and never blinks');
 
   await page.click('#startBtn');
+  await waitIntroTime(page, 12.7);
+  const liveGrounding = await page.evaluate(() => ({
+    groundScroll: window.__NOEL__.girl.groundScroll,
+    opacity: Number(window.__NOEL__.girl.layer.style.opacity),
+    introT: window.__NOEL__.snapshot.introT,
+  }));
+  check(
+    liveGrounding.introT >= 12.7 && liveGrounding.groundScroll > 40 && liveGrounding.opacity > 0.15,
+    'The deployed character rides the winter snow downward as the camera rises — no floating upward',
+  );
   await waitForTree(page, 32000);
   check((await snap(page)).treeReady, 'The complete snowy opening reaches the finished 1680-point tree on the live site');
   await page.waitForFunction(() => {

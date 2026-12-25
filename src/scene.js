@@ -8,6 +8,7 @@ import {
   mulberry32,
   randomRange,
 } from './utils.js';
+import { WINTER_SCROLL } from './timeline.js';
 
 const SPRITE_COLORS = {
   white: [255, 255, 255],
@@ -1347,7 +1348,7 @@ export class SceneRenderer {
     if (introAlpha > 0.002) {
       sctx.save();
       sctx.globalAlpha = introAlpha;
-      sctx.drawImage(this.introBackdrop, 0, state.lift * h * 0.56, w, h);
+      sctx.drawImage(this.introBackdrop, 0, state.lift * h * WINTER_SCROLL, w, h);
       sctx.restore();
     }
 
@@ -1385,7 +1386,7 @@ export class SceneRenderer {
         if (age < 0 || age > 28) continue;
         const fade = Math.max(0, 1 - age / 28);
         sctx.save();
-        sctx.translate(print.x, print.y + state.lift * h * 0.56);
+        sctx.translate(print.x, print.y + state.lift * h * WINTER_SCROLL);
         sctx.rotate(print.side * 0.22 + print.drift * 0.02);
         sctx.fillStyle = `rgba(43,83,121,${0.4 * fade})`;
         sctx.beginPath();

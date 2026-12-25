@@ -12,8 +12,8 @@ npm run test:all
 | 命令 | 覆盖内容 | 产物 |
 | --- | --- | --- |
 | `npm run test:gestures` | [gesture-core.mjs](gesture-core.mjs)：用合成的 21 点手部数据验证张开 / 握拳 / 指向 / 双指分类、5 帧多数防抖、单帧抖动不误触、镜像方向与平滑位置 | 控制台断言（不需要浏览器） |
-| `npm run test:character` | [character.mjs](character.mjs)：检查 11 张原像素分层图、旧 SVG/旧整段肢体已移除；在真实页面中调用动作求解器逐段验证走路抬腿、深屈膝弯腰时 IK 手掌落在雪球目标、投掷、举杖画弧；验证专注 / 用力 / 惊喜 / 放松表情与定时眨眼都随时间变化 | 控制台断言 |
-| `npm test` / `npm run test` | [smoke.mjs](smoke.mjs)：封面、开场 12 个关键帧、光球从螺旋到成树、点铃、拖动运镜、重播、全程无报错 / 无外部请求 | `docs/screenshots/01-cover.png` 到 `17-replay.png` 等 19 张分镜图 |
+| `npm run test:character` | [character.mjs](character.mjs)：检查 11 张原像素分层图、旧 SVG/旧整段肢体已移除；在真实页面中调用动作求解器逐段验证走路抬腿、深屈膝弯腰时 IK 手掌落在雪球目标、投掷、举杖画弧；验证专注 / 用力 / 惊喜 / 放松的嘴形与腮红随时间变化，并断言全片没有任何眨眼帧（眼睛保持原画睁开） | 控制台断言 |
+| `npm test` / `npm run test` | [smoke.mjs](smoke.mjs)：封面、开场 12 个关键帧、镜头上抬时人物与积雪同步下移不向上飘、光球从螺旋到成树、点铃、拖动运镜、重播、全程无报错 / 无外部请求 | `docs/screenshots/01-cover.png` 到 `17-replay.png` 等 19 张分镜图 |
 | `npm run test:ui` | [interactions.mjs](interactions.mjs)：逐音检查 51 个《Jingle Bells》音高、铃声次数循环、上下限旋转、手势窗口焦点 / 关闭、无权限降级、手势演示；向真实控制回调喂入张开 / 指向 / 握拳手掌，断言张开手聚合并可左右与上下连续运镜、握拳散成含 1,800 颗额外星尘的全屏星云且不转视角、满屏散开时标题与提示退场、指向手势保持树形与视角不动；照片只在本地预览 | 控制台断言、`docs/screenshots/16-gesture-demo-open.png`、`16-gesture-demo-fist.png` |
 | `npm run test:camera` | [camera-real.mjs](camera-real.mjs)：用假摄像头播放真人手掌画面，加载真实 MediaPipe Hand Landmarker；检查张开 / 握拳分类、骨架绘制、树的状态变化与默认值收回 | `docs/screenshots/16-camera-real-open.png`、`17-camera-real-fist.png`、`16-gesture-demo-fist.png` |
 | `npm run test:camera:motion` | [camera-motion.mjs](camera-motion.mjs)：播放一只真实移动的张开手掌（向右、抬起、回中并循环），逐帧检查 MediaPipe 跟踪、左右 / 上下连续转视角、视角不回弹与向内聚合同时生效 | `docs/screenshots/20-camera-hand-motion.png` |

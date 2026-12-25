@@ -43,11 +43,15 @@ try {
       };
     };
     let clearPath = true;
+    let blinkFrames = 0;
     for (let t = 7.15; t <= 12.3; t += 0.02) {
       const hand = g._poseAt(t, t).handMagic;
       if (!(hand.x >= 240 || hand.y <= 104)) clearPath = false;
     }
-    return { clearPath, walk: read(2.0), bend: read(4.85), windup: read(5.58), release: read(6.04), raise: read(7.6), bloom: read(9.4), hold: read(10.4), lower: read(11.5), rest: read(12.6), blink: read(8.74) };
+    for (let t = 0; t <= 16.2; t += 0.02) {
+      if ('blink' in g._poseAt(t, t).face) blinkFrames += 1;
+    }
+    return { clearPath, blinkFrames, walk: read(2.0), bend: read(4.85), windup: read(5.58), release: read(6.04), raise: read(7.6), bloom: read(9.4), hold: read(10.4), lower: read(11.5), rest: read(12.6) };
   });
   check(poses.walk.phase === 'walk' && poses.walk.legLift > 2, 'The walk alternates lifted, IK-bent legs instead of translating rigid cutouts');
   check(Math.abs(poses.bend.crouch - 78) < 12 && poses.bend.upper < -42 && poses.bend.bend > 0.78, 'The pickup bends knees and torso together (crouch≈78, torso≈-55°)');
@@ -59,7 +63,7 @@ try {
   check(poses.clearPath, 'Throughout raise, halo, and lowering, the wand wrist stays in open sky and never crosses her face silhouette');
   check(poses.bloom.phase === 'arc-draw' && poses.bloom.handMagic.y < 130 && poses.bloom.wand, 'During the draw the raised left hand sweeps above her shoulder into the open space beside her crown');
   check(poses.bloom.face.smile > 0.62 && poses.bloom.face.blush > 0.3 && poses.bloom.face.mouthOpen > 0.08, 'Delight grows visibly: smile, blush and mouth all animate during the star arc');
-  check(poses.blink.face.blink > 0.95, 'Scheduled blinks reach a closed eyelid at her natural walking / performing cadence');
+  check(poses.blinkFrames === 0, 'Her open eyes stay untouched for the entire film — no blink animation');
   check(poses.hold.phase === 'arc-hold' && poses.hold.face.smile > 0.85 && poses.hold.face.blush > 0.3, 'While the halo is held her expression stays softly excited and flushed');
   check(poses.lower.phase === 'arc-lower' && poses.lower.face.smile < poses.hold.face.smile, 'When the wand lowers, her expression relaxes in step with the motion');
   check(poses.rest.phase === 'rest' && Math.abs(poses.rest.upper) < 2, 'After the performance she settles upright again');
