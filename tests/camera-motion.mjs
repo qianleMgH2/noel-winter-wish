@@ -79,7 +79,7 @@ try {
   check(open.length >= 25, `MediaPipe keeps tracking the hand through its movement (${open.length}/${samples.length} samples open)`);
   check(samples.every((s) => s.gesture === 'open' || s.gesture === 'none'), 'The moving open palm is never misclassified as a fist or an ambiguous move');
   check(range(x) > 0.08 && range(y) > 0.07, 'The tracked hand point itself moves horizontally and vertically');
-  check(range(yaw) > 0.4 && Math.max(...yaw) > 0.3 && Math.min(...yaw) < -0.05, 'Moving the palm left/right steers the view through both sides with no snap-back');
+  check(range(yaw) > 0.4 && Math.max(...yaw) > 0.2 && Math.min(...yaw) < -0.2, 'Moving the palm left/right steers the view through both sides with no snap-back');
   check(range(pitch) > 0.15 && Math.max(...pitch) > 0.45 && Math.min(...pitch) < 0.25, 'Raising and lowering the same palm tilts the view down and up continuously');
   check(Math.min(...open.map((s) => s.bloom)) < -0.84, 'The open palm keeps gathering the tree inward while it steers the camera');
   await page.screenshot({ path: resolve(SHOTS, '20-camera-hand-motion.png') });

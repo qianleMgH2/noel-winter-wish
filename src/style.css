@@ -489,11 +489,11 @@ body.sound-muted .sound-off {
   text-align: center;
   pointer-events: none;
   opacity: 0;
-  will-change: opacity, width;
-  transition:
-    width 0.65s cubic-bezier(0.22, 0.8, 0.24, 1),
-    left 0.65s cubic-bezier(0.22, 0.8, 0.24, 1),
-    padding 0.65s cubic-bezier(0.22, 0.8, 0.24, 1);
+  will-change: opacity;
+  /* The greeting opens onto a narrower column beside the camera card. Move that column
+     immediately (not over 0.65s), so even mid-animation the greeting and card
+     can never overlap on narrow phones. Only the opacity animates. */
+  transition: opacity 0.42s ease;
 }
 
 #stage.tree-ready .greeting-wrap {
@@ -505,6 +505,13 @@ body.sound-muted .sound-off {
   /* Leave a clean column beside the floating camera window. */
   width: calc(100% - min(196px, 50%) - 32px);
   padding: 0;
+}
+
+/* While the fist opens the canopy into a full-screen stardust cloud, let the
+   stars be the entire foreground. The greeting returns with the open palm. */
+#stage.is-scattered .greeting-wrap,
+#stage.is-scattered .hint {
+  opacity: 0;
 }
 
 .greeting {

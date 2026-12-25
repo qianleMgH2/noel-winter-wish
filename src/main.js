@@ -173,6 +173,8 @@ function setCaption(text, visible = true) {
 }
 
 function resetStoryState() {
+  stage.classList.remove('is-scattered');
+  scatterUiActive = false;
   Object.assign(state, {
     mode: 'intro',
     lift: 0,
@@ -500,6 +502,7 @@ function updateOrbit(dt, time) {
 
 let bloom = 0;
 let bloomTarget = 0;
+let scatterUiActive = false;
 
 function updateBloom(dt) {
   if (mode !== 'tree') bloomTarget = 0;
@@ -510,6 +513,14 @@ function updateBloom(dt) {
   bloom += (bloomTarget - bloom) * (1 - Math.exp(-dt * 5.2));
   if (Math.abs(bloom - bloomTarget) < 0.0008) bloom = bloomTarget;
   state.bloom = bloom;
+
+  // Hysteresis keeps the title/hint fade calm while the tree blooms into
+  // full-screen stardust. Gathering returns them as soon as the cloud closes.
+  const showStardust = scatterUiActive ? bloom > 0.22 : bloom > 0.34;
+  if (showStardust !== scatterUiActive) {
+    scatterUiActive = showStardust;
+    stage.classList.toggle('is-scattered', scatterUiActive);
+  }
 }
 
 /* ──────────────────────────────  hints & toast  ────────────────────────── */

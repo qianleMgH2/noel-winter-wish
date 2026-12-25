@@ -265,7 +265,36 @@ export class SceneRenderer {
         s,
       });
     }
-    this.tree = { points, dust, ribbon };
+
+    // Fist-scatter only. These motes share the tree's volume invisibly at
+    // rest, then wake up as the canopy opens into a full-screen cloud of
+    // stardust. Keeping them in world space lets every mote swirl with the
+    // same camera orbit instead of looking like a flat screen-space overlay.
+    const stardust = [];
+    const shedCount = this.reducedMotion ? 650 : 1800;
+    for (let i = 0; i < shedCount; i += 1) {
+      const v = Math.pow(random(), 0.93);
+      const scallop = 0.945 + 0.055 * Math.sin(v * 7.2 * TAU) + 0.018 * Math.sin(v * 59);
+      const coneRadius = 0.86 * Math.pow(v, 0.96) * scallop;
+      const radial = Math.pow(random(), 0.5);
+      const radius = coneRadius * radial;
+      const angle = random() * TAU;
+      const outer = radial > 0.78;
+      const colorPick = random();
+      const color = colorPick < 0.44 ? 'white' : colorPick < 0.8 ? 'cyan' : colorPick < 0.94 ? 'ice' : 'deep';
+      stardust.push({
+        x: radius * Math.cos(angle),
+        y: -1.05 + 2.1 * v + (random() - 0.5) * 0.05,
+        z: radius * Math.sin(angle),
+        color,
+        size: lerp(0.34, 1.14, Math.pow(random(), 1.32)) * (outer ? 1.12 : 0.94) + v * 0.04,
+        alpha: lerp(0.5, 0.98, radial) * (0.8 + 0.2 * random()),
+        spread: 0.48 + random() * 0.92,
+        phase: random() * TAU,
+        twinkle: 0.9 + random() * 3.1,
+      });
+    }
+    this.tree = { points, dust, ribbon, stardust };
   }
 
   buildSnow() {
@@ -745,16 +774,29 @@ export class SceneRenderer {
 
   particlePosition(p, state, time) {
     const bloom = state.bloom;
+    if (bloom > 0) {
+      const s = bloom * bloom * (3 - 2 * bloom);
+      const radial = 1 + s * (0.95 + 0.72 * p.spread + 0.07 * Math.sin(time * 0.78 + p.phase));
+      const turn = s * (
+        1.15 * (p.spread - 0.82)
+        + 0.28 * Math.sin(time * 0.55 + p.phase)
+        + time * 0.22 * (p.spread - 0.42)
+      );
+      const bx = p.x * radial;
+      const bz = p.z * radial;
+      const cosTurn = Math.cos(turn);
+      const sinTurn = Math.sin(turn);
+      return {
+        x: bx * cosTurn - bz * sinTurn,
+        y: p.y * (1 + s * 0.92) + s * 0.82 + Math.sin(time * 0.86 + p.phase) * 0.09 * s,
+        z: bx * sinTurn + bz * cosTurn,
+      };
+    }
     const rScale = 1 + bloom * (0.34 + 0.10 * p.spread);
     let x = p.x * rScale;
     let z = p.z * rScale;
-    let y = p.y * (1 - 0.085 * bloom);
-    if (bloom > 0) {
-      const wobble = bloom * 0.065 * p.spread;
-      x += Math.cos(p.phase) * wobble;
-      z += Math.sin(p.phase) * wobble;
-      y += Math.sin(time * 2.1 + p.phase) * 0.026 * bloom;
-    } else if (bloom < 0) {
+    const y = p.y * (1 - 0.085 * bloom);
+    if (bloom < 0) {
       const pull = -bloom;
       const swirl = pull * 0.035 * p.spread;
       x += Math.cos(p.phase) * swirl;
@@ -765,7 +807,6 @@ export class SceneRenderer {
 
   drawParticles(ctx, time, state) {
     const particles = this.tree.points;
-    const { points } = this.tree;
     const { cx, cy, treeScale } = this.layout;
     const { viewYaw, viewPitch, bloom, treeReveal } = state;
     const cosYaw = Math.cos(viewYaw);
@@ -773,28 +814,46 @@ export class SceneRenderer {
     const cosPitch = Math.cos(viewPitch);
     const sinPitch = Math.sin(viewPitch);
     const sprites = this.sprites;
-    const energy = 1 + 0.26 * Math.abs(bloom);
+    const scatter = bloom > 0 ? bloom : 0;
+    const scatterEase = scatter > 0 ? scatter * scatter * (3 - 2 * scatter) : 0;
+    const energy = 1 + 0.26 * (bloom < 0 ? -bloom : 0) + 0.10 * scatterEase;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < points.length; i += 1) {
+    for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i];
       // This runs for 1,680 points on every frame. Keeping the rotation
       // inline (rather than allocating position + projection objects per
       // point) makes a noticeable difference on older phones.
-      const rScale = 1 + bloom * (0.34 + 0.10 * p.spread);
-      let x = p.x * rScale;
-      let z = p.z * rScale;
-      let y = p.y * (1 - 0.085 * bloom);
-      if (bloom > 0) {
-        const wobble = bloom * 0.065 * p.spread;
-        x += Math.cos(p.phase) * wobble;
-        z += Math.sin(p.phase) * wobble;
-        y += Math.sin(time * 2.1 + p.phase) * 0.026 * bloom;
-      } else if (bloom < 0) {
-        const pull = -bloom;
-        const swirl = pull * 0.035 * p.spread;
-        x += Math.cos(p.phase) * swirl;
-        z += Math.sin(p.phase) * swirl;
+      let x;
+      let y;
+      let z;
+      if (scatterEase > 0.0001) {
+        const radial = 1 + scatterEase * (
+          0.95 + 0.72 * p.spread + 0.07 * Math.sin(time * 0.78 + p.phase)
+        );
+        const turn = scatterEase * (
+          1.15 * (p.spread - 0.82)
+          + 0.28 * Math.sin(time * 0.55 + p.phase)
+          + time * 0.22 * (p.spread - 0.42)
+        );
+        const bx = p.x * radial;
+        const bz = p.z * radial;
+        const cosTurn = Math.cos(turn);
+        const sinTurn = Math.sin(turn);
+        x = bx * cosTurn - bz * sinTurn;
+        z = bx * sinTurn + bz * cosTurn;
+        y = p.y * (1 + scatterEase * 0.92) + scatterEase * 0.82 + Math.sin(time * 0.86 + p.phase) * 0.09 * scatterEase;
+      } else {
+        const rScale = 1 + bloom * (0.34 + 0.10 * p.spread);
+        x = p.x * rScale;
+        z = p.z * rScale;
+        y = p.y * (1 - 0.085 * bloom);
+        if (bloom < 0) {
+          const pull = -bloom;
+          const swirl = pull * 0.035 * p.spread;
+          x += Math.cos(p.phase) * swirl;
+          z += Math.sin(p.phase) * swirl;
+        }
       }
       const x1 = x * cosYaw + z * sinYaw;
       const z1 = -x * sinYaw + z * cosYaw;
@@ -805,12 +864,54 @@ export class SceneRenderer {
       const qy = cy + y2 * treeScale * depth;
       const twinkle = 0.82 + 0.18 * Math.sin(time * p.twinkle + p.phase);
       const depthAlpha = 0.72 + 0.28 * clamp((depth - 0.72) / 0.46, 0, 1);
-      const alpha = p.alpha * twinkle * depthAlpha * treeReveal * (0.94 + 0.16 * Math.abs(bloom));
+      const alpha = p.alpha * twinkle * depthAlpha * treeReveal * (0.94 + 0.16 * Math.abs(bloom) + 0.25 * scatterEase);
       const breathe = 1 + 0.07 * Math.sin(time * p.twinkle * 0.73 + p.phase);
       const diameter = p.size * depth * breathe * 4.85 * energy;
       if (alpha <= 0.002) continue;
       ctx.globalAlpha = alpha > 1 ? 1 : alpha;
       ctx.drawImage(sprites[p.color], qx - diameter / 2, qy - diameter / 2, diameter, diameter);
+    }
+
+    // Extra stardust wakes up as the canopy opens. At full scatter this adds
+    // ~1,800 smaller motes around the original 1,680, giving the cloud the
+    // dense, sparkling Milky-Way body instead of a sparse outline.
+    const shed = smoothstep(0.03, 0.52, scatter);
+    if (shed > 0.002) {
+      const shedEnergy = 1 + 0.10 * scatterEase;
+      const stardust = this.tree.stardust;
+      for (let i = 0; i < stardust.length; i += 1) {
+        const p = stardust[i];
+        const radial = 1 + scatterEase * (
+          0.95 + 0.72 * p.spread + 0.07 * Math.sin(time * 0.78 + p.phase)
+        );
+        const turn = scatterEase * (
+          1.15 * (p.spread - 0.82)
+          + 0.28 * Math.sin(time * 0.55 + p.phase)
+          + time * 0.22 * (p.spread - 0.42)
+        );
+        const bx = p.x * radial;
+        const bz = p.z * radial;
+        const cosTurn = Math.cos(turn);
+        const sinTurn = Math.sin(turn);
+        const x = bx * cosTurn - bz * sinTurn;
+        const z = bx * sinTurn + bz * cosTurn;
+        const y = p.y * (1 + scatterEase * 0.92) + scatterEase * 0.82 + Math.sin(time * 0.86 + p.phase) * 0.09 * scatterEase;
+        const x1 = x * cosYaw + z * sinYaw;
+        const z1 = -x * sinYaw + z * cosYaw;
+        const y2 = y * cosPitch - z1 * sinPitch;
+        const z2 = y * sinPitch + z1 * cosPitch;
+        const depth = clamp(1 + z2 * 0.19, 0.58, 1.45);
+        const qx = cx + x1 * treeScale * depth;
+        const qy = cy + y2 * treeScale * depth;
+        const twinkle = 0.72 + 0.28 * Math.sin(time * p.twinkle + p.phase);
+        const depthAlpha = 0.62 + 0.38 * clamp((depth - 0.6) / 0.8, 0, 1);
+        const alpha = p.alpha * twinkle * depthAlpha * treeReveal * shed * (0.95 + 0.22 * scatterEase);
+        if (alpha <= 0.002) continue;
+        const breathe = 1 + 0.11 * Math.sin(time * p.twinkle * 0.81 + p.phase);
+        const diameter = p.size * depth * breathe * 4.25 * shedEnergy;
+        ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+        ctx.drawImage(sprites[p.color], qx - diameter / 2, qy - diameter / 2, diameter, diameter);
+      }
     }
     ctx.restore();
   }
@@ -818,25 +919,48 @@ export class SceneRenderer {
   drawDust(ctx, time, state, alpha = 1) {
     const { cx, cy, treeScale } = this.layout;
     const bloom = state.bloom;
+    const scatter = bloom > 0 ? bloom : 0;
+    const scatterEase = scatter > 0 ? scatter * scatter * (3 - 2 * scatter) : 0;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.tree.dust) {
       const angle = time * p.drift * 0.22 + p.phase;
       const wobbleX = Math.cos(angle) * 0.035;
       const wobbleZ = Math.sin(angle) * 0.035;
-      const x = (p.x + wobbleX) * (1 + bloom * 0.48);
-      const z = (p.z + wobbleZ) * (1 + bloom * 0.48);
-      const y = p.y * (1 - 0.075 * bloom) + Math.sin(time * p.drift + p.phase) * 0.035;
+      const dustScale = 1 + (bloom < 0 ? bloom * 0.48 : scatterEase * 0.65);
+      const x = (p.x + wobbleX) * dustScale;
+      const z = (p.z + wobbleZ) * dustScale;
+      const y = p.y * (1 + (bloom < 0 ? -0.075 * bloom : scatterEase * 0.6))
+        + scatterEase * 0.82 + Math.sin(time * p.drift + p.phase) * 0.035;
       const q = this.projectWorld(x, y, z, state.viewYaw, state.viewPitch);
       const twinkle = 0.56 + 0.44 * Math.sin(time * p.twinkle + p.phase);
-      this.drawGlow(ctx, p.color, q.x, q.y, p.size * q.depth * 5.5 * (1 + 0.2 * Math.abs(bloom)), p.alpha * twinkle * alpha * (1 + 0.24 * Math.abs(bloom)));
+      this.drawGlow(
+        ctx,
+        p.color,
+        q.x,
+        q.y,
+        p.size * q.depth * 5.5 * (1 + 0.2 * Math.abs(bloom) + 0.35 * scatterEase),
+        p.alpha * twinkle * alpha * (1 + 0.24 * Math.abs(bloom) + 0.5 * scatterEase),
+      );
     }
-    // A very soft breath of cyan behind the tree; it makes the points feel lit.
-    this.drawGlow(ctx, 'cyan', cx, cy + treeScale * 0.12, treeScale * 2.05 * (1 + 0.2 * bloom), 0.055 * alpha * (1 + 0.9 * Math.max(0, bloom)));
+    // A very soft breath of cyan behind the tree; it follows the cloud's
+    // centre and opens up into a wider halo once the fist scatters it.
+    this.drawGlow(
+      ctx,
+      'cyan',
+      cx,
+      cy + treeScale * (0.12 + scatterEase * 0.82),
+      treeScale * (2.05 * (1 + 0.2 * Math.max(0, bloom)) + scatterEase * 0.95),
+      0.055 * alpha * (1 + 0.9 * Math.max(0, bloom) + 0.95 * scatterEase),
+    );
     ctx.restore();
   }
 
   drawRibbon(ctx, time, state, alpha) {
+    if (alpha <= 0.002) return;
+    const scatter = state.bloom > 0 ? state.bloom : 0;
+    // The icy filament lets go first and dissolves into the stardust.
+    alpha *= 1 - smoothstep(0.06, 0.55, scatter);
     if (alpha <= 0.002) return;
     const ribbon = this.tree.ribbon;
     ctx.save();
@@ -844,7 +968,7 @@ export class SceneRenderer {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const bloom = state.bloom;
-    const rScale = 1 + bloom * 0.38;
+    const rScale = 1 + bloom * 0.38 + scatter * scatter * 0.72;
     const energy = 1 + 0.26 * Math.abs(bloom);
     const { cx, cy, treeScale } = this.layout;
     const { viewYaw, viewPitch } = state;
@@ -948,13 +1072,15 @@ export class SceneRenderer {
 
   drawStar(ctx, time, state) {
     const reveal = state.starReveal;
-    if (reveal <= 0.002) return;
+    const scatter = state.bloom > 0 ? state.bloom : 0;
+    const dissolve = 1 - smoothstep(0.03, 0.48, scatter);
+    if (reveal <= 0.002 || dissolve <= 0.002) return;
     const starY = -1.075 * (1 - 0.085 * state.bloom) - 0.03;
     const q = this.projectWorld(0, starY, 0, state.viewYaw, state.viewPitch);
     const appear = easeOutBack(clamp(reveal, 0, 1), 1.5);
     const baseRadius = Math.max(20, this.layout.treeScale * 0.118);
-    const radius = baseRadius * (0.55 + 0.45 * appear) * (1 + 0.085 * state.bellPulse);
-    const alpha = clamp(reveal, 0, 1);
+    const radius = baseRadius * (0.55 + 0.45 * appear) * (1 + 0.085 * state.bellPulse) * (1 + scatter * 0.5);
+    const alpha = clamp(reveal, 0, 1) * dissolve;
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';

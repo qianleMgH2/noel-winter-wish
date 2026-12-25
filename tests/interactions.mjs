@@ -224,8 +224,21 @@ try {
   const fistDemo = await snap(page);
   check(fistDemo.bloomTarget === 1, 'Closed-fist state asks the star tree to scatter outward');
   check(/握紧.*散开/.test(await page.locator('#camStatus').textContent()), 'The camera window narrates the fist-scatter state');
-  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.35, null, { timeout: 5000, polling: 24 });
-  check((await snap(page)).bloom > 0.35, 'The tree visibly scatters outward on a fist');
+  await page.waitForFunction(() => window.__NOEL__.snapshot.bloom > 0.88, null, { timeout: 5000, polling: 24 });
+  const fistFull = await snap(page);
+  check(fistFull.bloom > 0.88, 'The tree visibly scatters into a full-screen cloud on a fist');
+  const scatterUi = await page.evaluate(() => {
+    const stage = document.getElementById('stage');
+    return {
+      scattered: stage.classList.contains('is-scattered'),
+      greetingOpacity: Number.parseFloat(getComputedStyle(document.getElementById('greetingWrap')).opacity),
+      hintOpacity: Number.parseFloat(getComputedStyle(document.getElementById('hint')).opacity),
+      stardust: window.__NOEL__.scene.tree.stardust.length,
+    };
+  });
+  check(scatterUi.scattered && scatterUi.greetingOpacity < 0.1, 'Full scatter hides the greeting behind the stardust foreground');
+  check(scatterUi.hintOpacity < 0.1, 'The tap/drag hint also steps back while the cloud fills the stage');
+  check(scatterUi.stardust >= 1000, 'The scatter adds over a thousand tiny stardust motes to the open canopy');
   await page.screenshot({ path: resolve(SHOTS, '16-gesture-demo-fist.png') });
 
   await page.waitForFunction(() => {

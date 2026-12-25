@@ -32,10 +32,12 @@ def smooth(a: float, b: float, t: float) -> float:
 
 
 def pose(t: float):
-    # Hold centre → slide right → return → lift the hand → return to centre.
-    right = smooth(1.0, 2.0, t) - smooth(4.0, 5.0, t)
-    lift = smooth(3.8, 4.8, t) - smooth(5.8, 6.8, t)
-    return round(130 * right), round(-82 * lift)
+    # Hold centre → right → sweep all the way left → lift while returning →
+    # centre. Keeping both a right and a left excursion in every 7.2s loop
+    # makes the two-sided steering assertion independent of clip start phase.
+    right = smooth(0.5, 1.3, t) - 2 * smooth(1.7, 2.9, t) + smooth(3.9, 5.1, t)
+    lift = smooth(3.8, 4.7, t) - smooth(5.8, 6.6, t)
+    return round(110 * right), round(-76 * lift)
 
 
 def main() -> None:
