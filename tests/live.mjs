@@ -80,7 +80,7 @@ try {
         height: image.naturalHeight,
       })),
       expression: (() => {
-        const pose = girl._poseAt(9.4, 9.4);
+        const pose = girl._poseAt(9.55, 9.55);
         return { smile: pose.face.smile, blush: pose.face.blush, mouthOpen: pose.face.mouthOpen };
       })(),
     };
